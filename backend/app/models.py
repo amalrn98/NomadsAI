@@ -29,6 +29,7 @@ class TravelPlanResponse(BaseModel):
     verified: bool = False
     retrieved_at: str | None = None
     sources: List[dict] = PydanticField(default_factory=list)
+    claim_provenance: dict = PydanticField(default_factory=dict)
     data_notice: str = (
         "AI-generated planning suggestions are unverified. Check official sources for "
         "time-sensitive venue, price, schedule, and availability details."
