@@ -14,6 +14,12 @@ from .llm_provider import generate_completion
 from .web_search import search_web
 
 logger = logging.getLogger(__name__)
+
+
+class DestinationClarificationError(ValueError):
+    """Raised when Gemini cannot identify one unambiguous destination."""
+
+
 _DEFAULT_ESTIMATED_BUDGET = "Estimate unavailable. Verify current prices independently before booking."
 _STRING_FIELDS = ("summary", "cultural_insights", "local_recommendations", "travel_tips")
 
@@ -217,7 +223,7 @@ async def _resolve_destination_with_gemini(destination: str) -> str:
     result = _parse_json_object(response)
     if result.get("status") != "resolved":
         question = result.get("question")
-        raise ValueError(
+        raise DestinationClarificationError(
             question.strip() if isinstance(question, str) and question.strip()
             else "Please clarify which destination you mean."
         )
