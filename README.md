@@ -153,6 +153,7 @@ GitHub Actions also runs dependency audits, CodeQL, and Gitleaks. Check actual w
 | CORS_ORIGINS | Backend | Comma-separated allowed frontend origins |
 | RATE_LIMIT_STORAGE_URI | Backend | Redis URI for shared rate limits |
 | REDIS_URL | Backend | Alternative Redis URI |
+| DIGEST_GLOBAL_DAILY_LIMIT | Backend | Application-wide UTC daily digest ceiling, defaults to 50; must remain below the SMTP provider's allowed quota |
 | ALLOW_IN_MEMORY_RATE_LIMIT | Backend | Set to true only to knowingly run production with process-local rate limits |
 | TRUSTED_PROXY_HOPS | Backend | Number of trusted reverse proxies appending to X-Forwarded-For; 0 (default) uses the socket address. Verify against the real deployment before setting |
 | SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, FROM_EMAIL | Backend | Optional email delivery configuration |
