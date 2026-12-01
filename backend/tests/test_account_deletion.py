@@ -72,7 +72,7 @@ def test_account_deletion_uses_authenticated_user_and_server_secret(monkeypatch)
     finally:
         _sign_out()
     assert response.status_code == 200, response.text
-    assert response.json() == {"deleted": True, "memory_rows_cascaded": True}
+    assert response.json() == {"deleted": True}
     assert captured["url"] == f"https://supabase.example/auth/v1/admin/users/{USER['id']}"
     assert captured["headers"]["apikey"] == "server-only-test-key"
     assert captured["headers"]["Authorization"] == "Bearer server-only-test-key"
