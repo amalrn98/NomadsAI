@@ -37,7 +37,7 @@ def create_app() -> FastAPI:
         allow_origin_regex=origin_regex,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
 
     app.include_router(signals.router, prefix="/api/signals", tags=["signals"])

@@ -15,3 +15,7 @@ commits = ["32dcd2ad2c8733f74b400e389b789c277aaa20e5"]
 paths = ['CHANGELOG\.md$']
 regexTarget = "line"
 regexes = ['Integration[*][*]: Free API keys,']
+
+[[allowlists]]
+description = "Synthetic digest idempotency test key, not a credential"
+fingerprints = ["d25004852a43ceda4b9ebe1942ea526634b4f0ba:backend/tests/test_digest.py:generic-api-key:299"]

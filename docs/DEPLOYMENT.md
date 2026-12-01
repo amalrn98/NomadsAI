@@ -43,6 +43,7 @@ Configure these values in Render:
 - CORS_ORIGINS: exact frontend origin, e.g. https://your-domain.example.
 - RATE_LIMIT_STORAGE_URI: Upstash Redis TLS connection URI, required in production.
 - REDIS_URL: alternative if RATE_LIMIT_STORAGE_URI is not set.
+- DIGEST_GLOBAL_DAILY_LIMIT: optional application-wide UTC daily send ceiling, defaults to 50. Set a value from 1 to 100000 based on the SMTP provider's documented quota. This is an application safety cap, not a substitute for provider-side limits.
 
 render.yaml marks deployment-specific values sync: false. Supply them in the dashboard. Optional email variables: SMTP_HOST, SMTP_PORT (defaults 587), SMTP_USER, SMTP_PASS, FROM_EMAIL.
 

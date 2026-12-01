@@ -58,7 +58,7 @@ jobs:
             -X OPTIONS "$API_BASE/api/ai-status" \
             -H "Origin: $FRONTEND_ORIGIN" \
             -H "Access-Control-Request-Method: GET" \
-            -H "Access-Control-Request-Headers: authorization" |
+            -H "Access-Control-Request-Headers: authorization,content-type,idempotency-key" |
             tr -d '\r' |
             grep -Fqi "access-control-allow-origin: $FRONTEND_ORIGIN"
 
