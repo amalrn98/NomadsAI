@@ -52,6 +52,7 @@ def test_digest_uses_live_news_and_excludes_sample_fixtures(monkeypatch):
         response = TestClient(app).post(
             "/api/digest/send",
             json={"region": "Europe"},
+            headers={"Idempotency-Key": "digest-test-0001"},
         )
     finally:
         _sign_out()
@@ -85,6 +86,7 @@ def test_digest_ignores_client_supplied_recipient(monkeypatch):
         response = TestClient(app).post(
             "/api/digest/send",
             json={"email": "victim@example.org", "region": "Asia"},
+            headers={"Idempotency-Key": "digest-test-0002"},
         )
     finally:
         _sign_out()
@@ -96,7 +98,7 @@ def test_digest_ignores_client_supplied_recipient(monkeypatch):
 def test_digest_rejects_unverified_account_email():
     _sign_in({"id": USER["id"], "email": None})
     try:
-        response = TestClient(app).post("/api/digest/send", json={})
+        response = TestClient(app).post("/api/digest/send", json={}, headers={"Idempotency-Key": "digest-test-0003"})
     finally:
         _sign_out()
     assert response.status_code == 400
@@ -174,7 +176,7 @@ def test_digest_failure_logs_do_not_expose_provider_details(monkeypatch, caplog)
     monkeypatch.setattr(digest_router, "send_email", fail_send)
     _sign_in()
     try:
-        response = TestClient(app, client=("203.0.113.77", 1234)).post("/api/digest/send", json={})
+        response = TestClient(app, client=("203.0.113.77", 1234)).post("/api/digest/send", json={}, headers={"Idempotency-Key": "digest-test-0004"})
     finally:
         _sign_out()
 
@@ -182,3 +184,103 @@ def test_digest_failure_logs_do_not_expose_provider_details(monkeypatch, caplog)
     assert "private-provider-secret" not in caplog.text
     assert "SMTP_PASS" not in caplog.text
     assert "RuntimeError" in caplog.text
+
+
+
+def test_digest_requires_idempotency_key():
+    _sign_in()
+    try:
+        response = TestClient(app).post("/api/digest/send", json={})
+    finally:
+        _sign_out()
+    assert response.status_code == 400
+    assert "Idempotency-Key" in response.text
+
+
+def test_idempotency_key_is_scoped_and_caches_success(monkeypatch):
+    class FakeRedisClient:
+        def __init__(self):
+            self.values = {}
+            self.closed = False
+
+        async def set(self, key, value, nx=False, ex=None):
+            if nx and key in self.values:
+                return None
+            self.values[key] = value
+            return True
+
+        async def get(self, key):
+            return self.values.get(key)
+
+        async def aclose(self):
+            self.closed = True
+
+    fake = FakeRedisClient()
+
+    class FakeRedis:
+        @classmethod
+        def from_url(cls, uri, decode_responses=True):
+            assert uri == "redis://idempotency-test"
+            return fake
+
+    monkeypatch.setenv("RATE_LIMIT_STORAGE_URI", "redis://idempotency-test")
+    monkeypatch.setattr(digest_router, "Redis", FakeRedis)
+
+    async def run():
+        client, key, cached = await digest_router._claim_idempotency_key(
+            USER["id"], "digest-request-123"
+        )
+        assert cached is None
+        await client.set(key, 'done:{"sent":true,"included_items":2}', ex=86400)
+        await client.aclose()
+
+        cached_client, cached_key, cached_result = await digest_router._claim_idempotency_key(
+            USER["id"], "digest-request-123"
+        )
+        await cached_client.aclose()
+        return key, cached_key, cached_result
+
+    key, cached_key, cached_result = asyncio.run(run())
+    assert key == cached_key
+    assert cached_result == {"sent": True, "included_items": 2}
+
+
+def test_idempotency_key_rejects_concurrent_duplicate(monkeypatch):
+    class FakeRedisClient:
+        def __init__(self):
+            self.values = {}
+
+        async def set(self, key, value, nx=False, ex=None):
+            if nx and key in self.values:
+                return None
+            self.values[key] = value
+            return True
+
+        async def get(self, key):
+            return self.values.get(key)
+
+        async def aclose(self):
+            pass
+
+    fake = FakeRedisClient()
+
+    class FakeRedis:
+        @classmethod
+        def from_url(cls, uri, decode_responses=True):
+            return fake
+
+    monkeypatch.setenv("RATE_LIMIT_STORAGE_URI", "redis://idempotency-test")
+    monkeypatch.setattr(digest_router, "Redis", FakeRedis)
+
+    async def run():
+        client, _, _ = await digest_router._claim_idempotency_key(
+            USER["id"], "digest-request-456"
+        )
+        await client.aclose()
+        with pytest.raises(HTTPException) as exc:
+            await digest_router._claim_idempotency_key(
+                USER["id"], "digest-request-456"
+            )
+        return exc.value.status_code
+
+    assert asyncio.run(run()) == 409
