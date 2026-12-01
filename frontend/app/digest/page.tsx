@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabaseClient } from "@/lib/supabase";
 
@@ -11,6 +11,7 @@ export default function DigestPage() {
 	const [status, setStatus] = useState<string | null>(null);
 	const [needsSignIn, setNeedsSignIn] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const idempotencyKey = useRef<string | null>(null);
 
 	async function sendDigest() {
 		setStatus(null);
@@ -24,20 +25,31 @@ export default function DigestPage() {
 			return;
 		}
 		setBusy(true);
+		const requestKey = idempotencyKey.current ?? crypto.randomUUID();
+		idempotencyKey.current = requestKey;
 		try {
 			const res = await fetch(`${API_BASE}/api/digest/send`, {
 				method: "POST",
-				headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${token}`,
+					"Idempotency-Key": requestKey,
+				},
 				body: JSON.stringify({ region: region || null }),
 			});
-			if (res.ok) setStatus("Sent! Check the inbox of your account email.");
-			else if (res.status === 401) {
+			if (res.ok) {
+				idempotencyKey.current = null;
+				setStatus("Sent! Check the inbox of your account email.");
+			} else if (res.status === 401) {
 				setNeedsSignIn(true);
 				setStatus("Your session expired. Please sign in again.");
+			} else if (res.status === 409) {
+				setStatus("This digest request is still processing. Wait a moment, then retry.");
 			} else if (res.status === 429) setStatus("Too many requests. Please try again later.");
 			else setStatus("The digest could not be sent. Please try again later.");
 		} catch {
-			setStatus("Could not reach the server. Please try again later.");
+			// Keep the same key so a network retry cannot accidentally send a second digest.
+			setStatus("Could not reach the server. Retry safely in a moment.");
 		} finally {
 			setBusy(false);
 		}
