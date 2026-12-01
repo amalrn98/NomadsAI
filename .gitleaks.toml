@@ -18,8 +18,4 @@ regexes = ['Integration[*][*]: Free API keys,']
 
 [[allowlists]]
 description = "Synthetic digest idempotency test key, not a credential"
-condition = "AND"
-commits = ["d25004852a43ceda4b9ebe1942ea526634b4f0ba"]
-paths = ['backend/tests/test_digest\.py$']
-regexTarget = "line"
-regexes = ['Idempotency-Key.*digest-honeypot-001']
+fingerprints = ["d25004852a43ceda4b9ebe1942ea526634b4f0ba:backend/tests/test_digest.py:generic-api-key:299"]
