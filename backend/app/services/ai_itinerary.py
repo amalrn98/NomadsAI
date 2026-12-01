@@ -14,6 +14,7 @@ from .llm_provider import generate_completion
 from .web_search import search_web
 
 logger = logging.getLogger(__name__)
+_DEFAULT_ESTIMATED_BUDGET = "Estimate unavailable. Verify current prices independently before booking."
 _STRING_FIELDS = ("summary", "estimated_budget", "cultural_insights", "local_recommendations", "travel_tips")
 
 
@@ -83,6 +84,12 @@ def _parse_json_object(response: str) -> dict[str, Any]:
 
 def _validate_itinerary(data: dict[str, Any], destination: str, days: int, from_city: str, budget: str) -> dict[str, Any]:
     validated = {field: _clean_string(data.get(field), field) for field in _STRING_FIELDS}
+    estimated_budget = data.get("estimated_budget")
+    validated["estimated_budget"] = (
+        estimated_budget.strip()
+        if isinstance(estimated_budget, str) and estimated_budget.strip()
+        else _DEFAULT_ESTIMATED_BUDGET
+    )
     raw_days = data.get("itinerary")
     if not isinstance(raw_days, list) or len(raw_days) != days:
         raise ValueError(f"Expected exactly {days} itinerary days.")
