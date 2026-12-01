@@ -1,178 +1,278 @@
 # NomadsAI
 
-NomadsAI is an AI-assisted travel planning application built with Next.js, FastAPI, Google Gemini, Supabase Auth/PostgreSQL, and Redis-backed production rate limiting.
+**AI-powered travel planning, generated dynamically with Google Gemini.**
 
-This repository is intended to be independently understandable and runnable. Start with this guide, then use the linked documentation for setup, architecture, deployment, and contribution.
+NomadsAI turns a natural-language travel brief into a structured itinerary. Describe the origin, destination, duration, dates, travel style, interests, and constraints in ordinary language. The application uses Gemini server-side to interpret the request and generate the plan.
 
-## Project status and limitations
+The product direction is deliberately AI-first: Gemini is the sole AI provider, and itinerary content is generated for the request rather than selected from a pre-filled destination catalogue or curated itinerary library. Users should be able to describe destinations naturally, including common spelling errors, without being required to know internal destination codes.
 
-NomadsAI is actively developed. Static travel fixtures and local destination knowledge are illustrative, not live pricing, schedules, inventory, or booking availability. Search results are not automatically verified. See [Architecture](docs/ARCHITECTURE.md#travel-data-and-provenance).
+> **Trust boundary:** An AI-generated itinerary is a planning suggestion, not a booking confirmation. Search references provide context, not proof. Venue access, opening hours, prices, transport schedules, weather, and availability must be verified with the relevant primary provider before purchase or travel.
 
-The deployment target is free-tier infrastructure. Free services can sleep, impose quotas, change limits, or become unavailable. Do not add paid infrastructure without explicit approval.
+## Product principles
 
-## Repository map
+- **Natural-language input:** accept complete travel briefs rather than requiring destination codes or rigid templates.
+- **Dynamic generation:** use Gemini to interpret and generate itinerary content for the user's request. Do not add hardcoded destination aliases, prewritten itineraries, or a second AI provider as substitutes for model reasoning.
+- **Evidence-aware output:** distinguish generated suggestions from facts verified by an authoritative provider. A search snippet is not a booking or availability check.
+- **User control:** clearly communicate uncertainty, avoid implying that bookings have been made, and let users review a plan before relying on it.
+- **Privacy by design:** keep AI credentials server-side, authenticate protected user operations, and enforce per-user database access.
+- **Operational honesty:** report configuration, liveness, readiness, and live upstream checks as distinct states.
 
-| Path | Responsibility |
-| --- | --- |
-| frontend/ | Next.js App Router application, public pages, auth UI, chat, memories, digest, pricing |
-| backend/app/routers/ | FastAPI HTTP endpoints |
-| backend/app/services/ | Gemini, search, email, and supporting services |
-| backend/app/mock_data/ | Demonstration event, flight, and hotel fixtures |
-| backend/tests/ | Backend API, auth, security, and behavior tests |
-| supabase/migrations/ | Versioned PostgreSQL schema and access-control migrations |
-| .github/workflows/ | CI, dependency audits, CodeQL, secret scanning |
-| render.yaml | Render backend configuration |
-| CLAUDE.md | Persistent project context and coding-agent handoff |
-| docs/ | Setup, architecture, deployment, and troubleshooting guides |
+## Current status
+
+NomadsAI is actively developed and deployed using managed services. The repository includes production-oriented security controls and operational workflows, but deployment does not mean every integration or control has completed end-to-end production verification.
+
+| Area | Current implementation | Verification boundary |
+| --- | --- | --- |
+| Web application | Next.js App Router, React, TypeScript | Frontend build and deployment status are tracked separately |
+| API | FastAPI, Python 3.11+ | `/healthz` is process liveness only |
+| AI | Google Gemini, server-side | A configured key does not prove successful generation |
+| Travel planning | Dynamic Gemini-generated itinerary | Generated content and search references are not authoritative verification |
+| Identity | Supabase Auth, PKCE | Signup, callback, and session behavior require deployment testing |
+| Persistent memories | Supabase PostgreSQL with row-level security | Cross-account isolation and deletion require live verification |
+| Rate limiting | SlowAPI with Redis-backed shared storage in production | Redis connectivity and multi-instance behavior require operational checks |
+| Email | Optional SMTP integration | Delivery must be tested with the configured provider |
+| Hosting | Vercel frontend, Render backend | Free-tier quotas, sleep behavior, and provider limits apply |
+
+This project does not claim enterprise certification, regulatory compliance, guaranteed availability, or verified booking inventory. Review the security, privacy, deployment, and backup documentation before operating a production instance.
 
 ## Architecture
 
-- **Frontend:** Next.js App Router, React, TypeScript, hosted on Vercel.
-- **Backend:** FastAPI on Python 3.11, hosted on Render.
-- **AI:** Google Gemini, called server-side. Keep its API key out of the browser.
-- **Identity:** Supabase Auth using browser publishable key and PKCE.
-- **User data:** Supabase PostgreSQL. travel_memories uses row-level security tied to auth.uid().
-- **Rate limiting:** SlowAPI with Redis in production. The backend refuses to start without RATE_LIMIT_STORAGE_URI or REDIS_URL unless ALLOW_IN_MEMORY_RATE_LIMIT=true is explicitly set. Outside production it uses process-local memory, which is not shared across instances and resets on restart.
-- **Travel data:** Local fixtures and cached/curated destination knowledge are not live booking inventory.
+```text
+Browser
+  |
+  v
+Next.js frontend (Vercel)
+  |                         Supabase Auth
+  |                         Supabase PostgreSQL
+  v
+FastAPI backend (Render)
+  |          |          |
+  v          v          v
+Gemini     Redis      SMTP (optional)
+```
 
-See [Architecture](docs/ARCHITECTURE.md) for request flows, trust boundaries, and data ownership. See [Data privacy](docs/DATA_PRIVACY.md) for stored data and deletion behavior, and [Database backups](docs/DATABASE_BACKUPS.md) for the manual free-tier backup and restore procedure.
+### Technology
+
+- **Frontend:** Next.js App Router, React, TypeScript.
+- **Backend:** FastAPI, Python 3.11+, Pydantic.
+- **AI provider:** Google Gemini, accessed only from backend services.
+- **Authentication and persistence:** Supabase Auth and PostgreSQL.
+- **Authorization:** Supabase row-level security for user-owned records.
+- **Rate limiting:** SlowAPI with Redis storage in production.
+- **Hosting:** Vercel for the frontend and Render for the API.
+- **Optional email:** SMTP-compatible provider.
+
+### Repository map
+
+| Path | Responsibility |
+| --- | --- |
+| `frontend/` | Next.js application, pages, components, and browser-side Supabase integration |
+| `backend/app/routers/` | FastAPI route handlers |
+| `backend/app/services/` | Gemini integration, itinerary generation, search, email, and supporting services |
+| `backend/app/auth.py` | Supabase access-token validation |
+| `backend/app/rate_limit.py` | Rate-limit configuration and client identification |
+| `backend/tests/` | Backend behavior, validation, authentication, and security tests |
+| `supabase/migrations/` | Versioned database schema and access-control migrations |
+| `.github/workflows/` | CI and security automation |
+| `docs/` | Architecture, deployment, privacy, backups, development, and troubleshooting |
+| `render.yaml` | Render service configuration |
+| `CLAUDE.md` | Coding-agent project context |
 
 ## Quick start
 
-### Requirements
+### Prerequisites
 
 - Git
-- Python 3.11+
-- Node.js 22+
+- Python 3.11 or newer
+- Node.js 22 or newer
 - npm
-- A Supabase project for auth and persistent memories
-- A Gemini API key for AI-backed features
+- A Supabase project
+- A Google Gemini API key
 
-Redis and SMTP are optional for local development.
+Redis and SMTP are optional for local development. Production rate limiting is designed to use shared Redis storage.
 
-### 1. Clone
+### 1. Clone the repository
 
-    git clone https://github.com/amalrn98/NomadsAI.git
-    cd NomadsAI
+```bash
+git clone https://github.com/amalrn98/NomadsAI.git
+cd NomadsAI
+```
 
-### 2. Backend
+### 2. Configure and run the backend
 
-    cd backend
-    python -m venv .venv
+```bash
+cd backend
+python -m venv .venv
+```
 
-Activate the environment:
+Activate the virtual environment:
 
-    # macOS / Linux
-    source .venv/bin/activate
+```bash
+# macOS / Linux
+source .venv/bin/activate
 
-    # Windows PowerShell
-    .venv\Scripts\Activate.ps1
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+```
 
-Install and create the backend environment file:
+Install dependencies and create the local environment file:
 
-    python -m pip install --upgrade pip
-    pip install -r requirements-dev.txt
-    cp .env.example .env
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements-dev.txt
+cp .env.example .env
+```
 
-For Windows Command Prompt, use copy .env.example .env.
+On Windows Command Prompt, use `copy .env.example .env`.
 
-Edit backend/.env and set:
+Set the required values in `backend/.env`:
 
-    GEMINI_API_KEY=your_gemini_api_key
-    GEMINI_MODEL=gemini-3.8-flash
-    CORS_ORIGINS=http://localhost:3000
-    SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-    SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```dotenv
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.8-flash
+CORS_ORIGINS=http://localhost:3000
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
 
-Start the API from backend/:
+Start the API from the `backend/` directory:
 
-    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```bash
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
 
-Useful endpoints:
+Backend endpoints:
 
-- API root: http://127.0.0.1:8000/
-- Interactive API docs: http://127.0.0.1:8000/docs
-- Process health: http://127.0.0.1:8000/healthz
-- AI configuration: http://127.0.0.1:8000/api/ai-status
+| Endpoint | Purpose |
+| --- | --- |
+| `/` | API service information |
+| `/docs` | Interactive OpenAPI documentation |
+| `/healthz` | Process liveness |
+| `/readyz` | Required production configuration check |
+| `/api/ai-status` | AI provider configuration status |
+| `/api/plan/` | Itinerary generation endpoint |
 
-The health endpoint only confirms that the API process responds. It does not prove Gemini, Supabase, Redis, or email works.
+Liveness and readiness do not prove that a live Gemini generation or other upstream operation succeeds. The protected `/internal/smoke/gemini` endpoint is reserved for the production smoke workflow and is not exposed in the public OpenAPI schema.
 
-### 3. Supabase
+### 3. Configure Supabase
 
 1. Create a Supabase project.
-2. Copy its URL and publishable key into the backend environment and frontend environment below.
-3. Apply all SQL files in supabase/migrations/ in ascending filename order.
-4. Enable email signups if using email/password registration.
-5. Add http://localhost:3000/** to allowed Auth redirect URLs and use http://localhost:3000 as the local Site URL.
+2. Set the project URL and publishable key in the backend environment.
+3. Apply the SQL files in `supabase/migrations/` in ascending filename order.
+4. Configure the required Auth sign-in methods and redirect URLs.
+5. For local development, allow `http://localhost:3000/**` as an Auth redirect URL and set the local Site URL accordingly.
 
-The migrations create public.travel_memories and enforce per-user access with RLS. Do not disable RLS to work around a failing request. For a fork, use your own Supabase project, never the project owner's database.
+The migrations define user-owned travel memory data and row-level security policies. Do not disable RLS or broaden policies to work around an authorization failure. Use a separate Supabase project for a fork or independent deployment.
 
-### 4. Frontend
+### 4. Configure and run the frontend
 
-Open a second terminal at the repository root:
+Open another terminal from the repository root:
 
-    cd frontend
-    npm ci
+```bash
+cd frontend
+npm ci
+```
 
-Create frontend/.env.local:
+Create `frontend/.env.local`:
 
-    NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000
-    NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```dotenv
+NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
 
-Start:
+Start the development server:
 
-    npm run dev
+```bash
+npm run dev
+```
 
 Open http://localhost:3000.
 
-Only public values belong in NEXT_PUBLIC_ variables. Never put Gemini credentials, SMTP passwords, Redis credentials, or Supabase secret/service-role keys in the browser.
+Only public configuration belongs in `NEXT_PUBLIC_*` variables. Never expose Gemini keys, SMTP credentials, Redis credentials, or Supabase service-role keys to the browser.
 
-## Tests and checks
+## Configuration reference
 
-Backend, from backend/:
+The backend template is `backend/.env.example`. Create frontend configuration in `frontend/.env.local`.
 
-    python -m pytest -q
-
-Frontend, from frontend/:
-
-    npm ci
-    npm run lint
-    npm run build
-
-GitHub Actions also runs dependency audits, CodeQL, and Gitleaks. Check actual workflow results on each PR.
-
-## Environment variables
-
-| Variable | Location | Purpose |
+| Variable | Scope | Purpose |
 | --- | --- | --- |
-| GEMINI_API_KEY | Backend only | Google AI Studio API key |
-| GEMINI_MODEL | Backend | Model identifier, code default gemini-3.8-flash |
-| SUPABASE_URL | Backend | Supabase project URL |
-| SUPABASE_PUBLISHABLE_KEY | Backend | Supabase publishable key for Auth validation and user-scoped data access |
-| SUPABASE_SERVICE_ROLE_KEY | Backend only | Supabase Admin API credential for confirmed self-service account deletion. Never expose it to the browser. |
-| CORS_ORIGINS | Backend | Comma-separated allowed frontend origins |
-| RATE_LIMIT_STORAGE_URI | Backend | Redis URI for shared rate limits |
-| REDIS_URL | Backend | Alternative Redis URI |
-| DIGEST_GLOBAL_DAILY_LIMIT | Backend | Application-wide UTC daily digest ceiling, defaults to 50; must remain below the SMTP provider's allowed quota |
-| ALLOW_IN_MEMORY_RATE_LIMIT | Backend | Set to true only to knowingly run production with process-local rate limits |
-| TRUSTED_PROXY_HOPS | Backend | Number of trusted reverse proxies appending to X-Forwarded-For; 0 (default) uses the socket address. Verify against the real deployment before setting |
-| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, FROM_EMAIL | Backend | Optional email delivery configuration |
-| NEXT_PUBLIC_API_BASE | Frontend | FastAPI base URL |
-| NEXT_PUBLIC_SUPABASE_URL | Frontend | Supabase project URL |
-| NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Frontend | Supabase publishable key |
+| `GEMINI_API_KEY` | Backend secret | Google Gemini API credential |
+| `GEMINI_MODEL` | Backend | Gemini model identifier |
+| `SUPABASE_URL` | Backend | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Backend | Publishable key used for Auth validation and user-scoped access |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend secret | Admin credential used for confirmed account deletion flows |
+| `CORS_ORIGINS` | Backend | Comma-separated allowed browser origins |
+| `CORS_ORIGIN_REGEX` | Backend | Optional narrowly scoped preview-origin pattern |
+| `RATE_LIMIT_STORAGE_URI` | Backend secret | Redis connection URI for shared rate-limit storage |
+| `REDIS_URL` | Backend secret | Alternative Redis connection URI |
+| `ALLOW_IN_MEMORY_RATE_LIMIT` | Backend | Explicit override for process-local rate limits; unsuitable for multi-instance production |
+| `TRUSTED_PROXY_HOPS` | Backend | Trusted proxy configuration for client IP extraction |
+| `SMOKE_TEST_TOKEN` | Backend secret | Token for protected production Gemini smoke checks |
+| `DIGEST_GLOBAL_DAILY_LIMIT` | Backend | Application-wide UTC daily digest ceiling |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` | Backend | Optional email delivery |
+| `NEXT_PUBLIC_API_BASE` | Frontend | FastAPI base URL |
+| `NEXT_PUBLIC_SUPABASE_URL` | Frontend | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Frontend | Supabase publishable key |
 
-The backend template is backend/.env.example. There is currently no frontend .env.example; create frontend/.env.local using the values above.
+Use strong, unique secrets in each environment. Do not commit local environment files or production credentials.
 
-## Documentation and contribution
+## Security and privacy
 
+Security-sensitive behavior must be preserved during feature work:
+
+1. Validate Supabase bearer tokens on protected backend routes.
+2. Derive the authenticated user identity from the validated token, never from a client-supplied user ID.
+3. Keep row-level security enabled for user-owned database records.
+4. Keep service-role credentials and all provider secrets on the server.
+5. Keep CORS origins and trusted proxy settings narrowly scoped to the actual deployment.
+6. Use shared Redis rate limiting in production. Process-local memory is not a substitute for shared limits across instances.
+7. Do not log access tokens, API keys, passwords, or unnecessary personal data.
+8. Treat generated travel information and external search results as unverified until checked with authoritative sources.
+
+Read [SECURITY.md](SECURITY.md), [Data privacy](docs/DATA_PRIVACY.md), and [Architecture](docs/ARCHITECTURE.md) before changing authentication, data access, or request trust boundaries.
+
+## Tests and quality gates
+
+Backend tests, from `backend/`:
+
+```bash
+python -m pytest -q
+```
+
+Frontend checks, from `frontend/`:
+
+```bash
+npm ci
+npm run lint
+npm run build
+```
+
+GitHub Actions provides repository CI and security checks. A passing CI run validates the checks configured in that workflow, not every production integration. Review the actual workflow results for the commit being released.
+
+## Deployment and operations
+
+- [Deployment guide](docs/DEPLOYMENT.md)
+- [Architecture and trust boundaries](docs/ARCHITECTURE.md)
 - [Local development](docs/LOCAL_DEVELOPMENT.md)
-- [Architecture and data boundaries](docs/ARCHITECTURE.md)
-- [Deployment](docs/DEPLOYMENT.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Contributing](CONTRIBUTING.md)
-- [Claude Code and coding-agent handoff](CLAUDE.md)
-- [Security](SECURITY.md)
+- [Database backup and restore](docs/DATABASE_BACKUPS.md)
+- [Data privacy](docs/DATA_PRIVACY.md)
+- [Security policy](SECURITY.md)
+
+Operational requirements:
+
+- Verify production environment variables before deployment.
+- Keep Redis configured for shared production rate limiting.
+- Run the protected Gemini generation and streaming smoke workflow after relevant backend changes.
+- Verify authentication, RLS isolation, account deletion, and backup restoration with dedicated test accounts and procedures.
+- Monitor provider quotas, latency, errors, and managed-service limits.
+- Treat Render filesystems as ephemeral. Persistent user data belongs in managed storage.
+- Test recovery procedures instead of assuming that configured backups are restorable.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes should include focused tests, preserve the security invariants above, and document operational implications. Do not introduce hardcoded destination catalogues, prewritten itinerary content, or another AI provider without an explicit product decision.
 
 ## License
 
