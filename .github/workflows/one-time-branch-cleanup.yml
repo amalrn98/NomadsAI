@@ -1,4 +1,5 @@
 name: One-time branch cleanup
+# Temporary maintenance workflow, remove after successful run.
 
 on:
   push:
