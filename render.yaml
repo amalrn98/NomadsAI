@@ -17,6 +17,8 @@ services:
     value: https://ggisuouanswimpvslluf.supabase.co
   - key: SUPABASE_PUBLISHABLE_KEY
     sync: false
+  - key: SUPABASE_SERVICE_ROLE_KEY
+    sync: false
   - key: RATE_LIMIT_STORAGE_URI
     sync: false
   - key: SMOKE_TEST_TOKEN
