@@ -8,12 +8,45 @@ import json
 import logging
 from typing import Any
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from .llm_provider import generate_completion
 from .web_search import search_web
 
 logger = logging.getLogger(__name__)
 _STRING_FIELDS = ("summary", "estimated_budget", "cultural_insights", "local_recommendations", "travel_tips")
+
+
+def _normalise_search_sources(search_results: list[dict], retrieved_at: str) -> list[dict[str, Any]]:
+    """Keep safe HTTPS references and preserve explicit, non-authoritative provenance."""
+    sources: list[dict[str, Any]] = []
+    for item in search_results:
+        url = item.get("href")
+        if not isinstance(url, str):
+            continue
+        try:
+            parsed = urlsplit(url.strip())
+            hostname = (parsed.hostname or "").lower()
+            if parsed.scheme.lower() != "https" or not hostname or parsed.username or parsed.password:
+                continue
+        except ValueError:
+            continue
+
+        title = item.get("title")
+        snippet = item.get("snippet")
+        published_at = item.get("date")
+        sources.append({
+            "id": f"search-{len(sources) + 1}",
+            "title": title.strip() if isinstance(title, str) and title.strip() else "Travel reference",
+            "url": url.strip(),
+            "snippet": snippet.strip()[:600] if isinstance(snippet, str) else "",
+            "source_type": "search_engine_reference",
+            "verified": False,
+            "retrieved_at": retrieved_at,
+            "published_at": published_at if isinstance(published_at, str) and published_at.strip() else None,
+            "freshness_status": "unverified",
+        })
+    return sources
 
 
 def _clean_string(value: Any, field: str) -> str:
@@ -100,7 +133,8 @@ async def generate_dynamic_itinerary(
 ) -> dict[str, Any]:
     interests = interests or ["culture", "food", "sightseeing"]
 
-    sources: list[dict[str, str]] = []
+    sources: list[dict[str, Any]] = []
+    retrieved_at: str | None = None
     try:
         search_results = await asyncio.wait_for(
             search_web(
@@ -109,21 +143,11 @@ async def generate_dynamic_itinerary(
             ),
             timeout=12,
         )
-        for item in search_results:
-            url = item.get("href")
-            if not isinstance(url, str) or not url.lower().startswith(("https://", "http://")):
-                continue
-            title = item.get("title")
-            snippet = item.get("snippet")
-            sources.append({
-                "title": title.strip() if isinstance(title, str) and title.strip() else "Travel reference",
-                "url": url,
-                "snippet": snippet.strip()[:600] if isinstance(snippet, str) else "",
-            })
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        sources = _normalise_search_sources(search_results, retrieved_at)
     except Exception:
         logger.warning("Travel reference search failed for destination %s", destination, exc_info=True)
 
-    retrieved_at = datetime.now(timezone.utc).isoformat() if sources else None
     source_context = json.dumps(sources, ensure_ascii=False)
     prompt = f"""Create a practical {days}-day travel itinerary.
 Origin: {from_city}
@@ -175,10 +199,17 @@ as independently verified facts."""
                 if sources else "ai_generated_unverified"
             ),
             "verified": False,
+            "claim_provenance": {
+                "status": "unverified",
+                "scope": "all generated itinerary text, highlights, and estimates",
+                "source_attribution": "Search references are contextual only and are not attributed to individual generated claims.",
+                "sources_are_primary": False,
+            },
             "data_notice": (
-                "AI-generated planning suggestions. Search references are unverified and "
-                "do not confirm venue details, prices, opening hours, schedules, or availability. "
-                "Check official sources before relying on time-sensitive information."
+                "AI-generated suggestions and estimates are unverified. Search-engine references "
+                "are contextual only, not authoritative verification. They do not confirm venue "
+                "details, prices, opening hours, schedules, or availability. Check primary sources "
+                "directly before relying on time-sensitive information."
             ),
         })
         return validated

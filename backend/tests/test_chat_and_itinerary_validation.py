@@ -103,9 +103,13 @@ def test_itinerary_uses_search_context_and_marks_it_unverified(monkeypatch):
     assert "unverified reference material" in captured["prompt"]
     assert result["verified"] is False
     assert result["data_status"] == "ai_generated_with_unverified_search_context"
-    assert result["sources"] == [{
-        "title": "Official visitor guide",
-        "url": "https://example.com/kyoto",
-        "snippet": "Visitor information and cultural sites.",
-    }]
+    assert len(result["sources"]) == 1
+    source = result["sources"][0]
+    assert source["title"] == "Official visitor guide"
+    assert source["url"] == "https://example.com/kyoto"
+    assert source["snippet"] == "Visitor information and cultural sites."
+    assert source["source_type"] == "search_engine_reference"
+    assert source["verified"] is False
+    assert source["freshness_status"] == "unverified"
+    assert source["retrieved_at"]
     assert result["retrieved_at"]
