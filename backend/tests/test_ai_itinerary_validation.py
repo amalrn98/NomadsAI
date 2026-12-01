@@ -45,22 +45,38 @@ def test_other_required_itinerary_fields_remain_strict():
     with pytest.raises(ValueError, match="summary"):
         _validate_itinerary(payload, "Kochi", 1, "Delhi", "medium")
 
+@pytest.mark.asyncio
+async def test_destination_spelling_is_resolved_by_gemini(monkeypatch):
+    import json
+    from app.services import ai_itinerary
+
+    async def fake_generate_completion(messages, **kwargs):
+        assert "Kaula Lumpur" in messages[-1]["content"]
+        return json.dumps({"status": "resolved", "destination": "Kuala Lumpur, Malaysia"})
+
+    monkeypatch.setattr(ai_itinerary, "generate_completion", fake_generate_completion)
+    assert await ai_itinerary._resolve_destination_with_gemini("Kaula Lumpur") == "Kuala Lumpur, Malaysia"
 
 
-def test_known_destination_typo_is_normalised():
-    from app.services.ai_itinerary import _normalise_destination
+@pytest.mark.asyncio
+async def test_ambiguous_destination_requests_clarification(monkeypatch):
+    import json
+    from app.services import ai_itinerary
 
-    assert _normalise_destination("Kaula Lumpur") == "Kuala Lumpur"
+    async def fake_generate_completion(messages, **kwargs):
+        return json.dumps({"status": "ambiguous", "question": "Which Springfield do you mean?"})
+
+    monkeypatch.setattr(ai_itinerary, "generate_completion", fake_generate_completion)
+    with pytest.raises(ValueError, match="Which Springfield"):
+        await ai_itinerary._resolve_destination_with_gemini("Springfield")
 
 
-def test_unrelated_search_results_are_rejected():
-    from app.services.ai_itinerary import _is_destination_relevant
+def test_irrelevant_search_result_is_not_asserted_as_verified():
+    from app.services.ai_itinerary import _normalise_search_sources
 
-    assert not _is_destination_relevant(
-        {"title": "Kaula Lūʻau at Ko Olina", "href": "https://luaukaula.com/"},
-        "Kuala Lumpur",
+    sources = _normalise_search_sources(
+        [{"title": "Kaula Lūʻau at Ko Olina", "href": "https://luaukaula.com/"}],
+        "2026-12-01T00:00:00Z",
     )
-    assert _is_destination_relevant(
-        {"title": "Kuala Lumpur visitor information", "href": "https://example.com/kuala-lumpur"},
-        "Kuala Lumpur",
-    )
+    assert len(sources) == 1
+    assert sources[0]["verified"] is False
