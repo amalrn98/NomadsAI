@@ -15,7 +15,7 @@ from .web_search import search_web
 
 logger = logging.getLogger(__name__)
 _DEFAULT_ESTIMATED_BUDGET = "Estimate unavailable. Verify current prices independently before booking."
-_STRING_FIELDS = ("summary", "estimated_budget", "cultural_insights", "local_recommendations", "travel_tips")
+_STRING_FIELDS = ("summary", "cultural_insights", "local_recommendations", "travel_tips")
 
 
 def _normalise_search_sources(search_results: list[dict], retrieved_at: str) -> list[dict[str, Any]]:
