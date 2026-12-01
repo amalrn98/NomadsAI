@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import uuid
+from datetime import datetime, timezone
 from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -145,9 +146,54 @@ async def _enforce_account_quota(user_id: str) -> None:
             logger.debug("Digest quota client close failed: %s", type(exc).__name__)
 
 
+async def _enforce_global_daily_quota() -> None:
+    """Apply a conservative application-wide daily ceiling across all backend instances."""
+    redis_uri = (os.getenv("RATE_LIMIT_STORAGE_URI") or os.getenv("REDIS_URL") or "").strip()
+    if not redis_uri:
+        if is_production():
+            raise HTTPException(status_code=503, detail="Digest delivery is temporarily unavailable.")
+        return
+
+    raw_limit = os.getenv("DIGEST_GLOBAL_DAILY_LIMIT", "50").strip()
+    try:
+        limit = int(raw_limit)
+    except ValueError as exc:
+        logger.error("DIGEST_GLOBAL_DAILY_LIMIT must be an integer")
+        raise HTTPException(status_code=503, detail="Digest delivery is temporarily unavailable.") from exc
+    if not 1 <= limit <= 100000:
+        logger.error("DIGEST_GLOBAL_DAILY_LIMIT is outside the allowed range")
+        raise HTTPException(status_code=503, detail="Digest delivery is temporarily unavailable.")
+
+    client = Redis.from_url(redis_uri, decode_responses=True)
+    try:
+        day = datetime.now(timezone.utc).date().isoformat()
+        key = f"nomadsai:digest:global:{day}"
+        count = await client.eval(
+            "local count = redis.call('INCR', KEYS[1]); "
+            "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; "
+            "return count",
+            1, key, 172800,
+        )
+        if count > limit:
+            logger.error("Digest global daily quota reached (limit=%s)", limit)
+            raise HTTPException(
+                status_code=429,
+                detail="The daily digest sending limit has been reached. Try again tomorrow.",
+            )
+    except RedisError as exc:
+        logger.warning("Digest global quota store unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Digest delivery is temporarily unavailable.") from exc
+    finally:
+        try:
+            await client.aclose()
+        except Exception as exc:
+            logger.debug("Digest global quota client close failed: %s", type(exc).__name__)
+
+
 class DigestRequest(BaseModel):
     """Send only to the verified email address of the authenticated account."""
     region: str | None = Field(default=None, max_length=80)
+    website: str | None = Field(default=None, max_length=200)
 
 
 @router.post("/send")
@@ -164,6 +210,10 @@ async def send_digest(
             status_code=400,
             detail="Your account has no verified email address to send the digest to.",
         )
+
+    if req.website and req.website.strip():
+        logger.warning("Digest honeypot triggered")
+        raise HTTPException(status_code=400, detail="The digest request could not be accepted.")
 
     idempotency_key = request.headers.get("Idempotency-Key", "").strip()
     if not IDEMPOTENCY_KEY_PATTERN.fullmatch(idempotency_key):
@@ -183,7 +233,6 @@ async def send_digest(
 
     sending_started = False
     try:
-        await _enforce_account_quota(user["id"])
         signals = await get_signals(
             request=request,
             response=response,
@@ -214,6 +263,9 @@ async def send_digest(
             "No source-linked live travel news was available. "
             "Sample flight and hotel fixtures are intentionally excluded."
         )
+
+        await _enforce_account_quota(user["id"])
+        await _enforce_global_daily_quota()
 
         if idem_client and idem_redis_key and claim_token:
             claimed = await idem_client.eval(
