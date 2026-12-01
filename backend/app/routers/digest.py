@@ -160,8 +160,9 @@ async def send_digest(
             detail="A valid Idempotency-Key header (8-128 safe characters) is required.",
         )
 
+    request_fingerprint = hashlib.sha256((req.region or "").encode("utf-8")).hexdigest()
     idem_client, idem_redis_key, cached_result = await _claim_idempotency_key(
-        user["id"], idempotency_key, hashlib.sha256((req.region or "").encode("utf-8")).hexdigest()
+        user["id"], idempotency_key, request_fingerprint
     )
     if cached_result is not None:
         if idem_client:
@@ -220,7 +221,7 @@ async def send_digest(
             )
         return result
     except HTTPException:
-        if idem_client and idem_redis_key:
+        if idem_client and idem_redis_key and not delivery_submitted:
             await idem_client.delete(idem_redis_key)
         raise
     except Exception as exc:
