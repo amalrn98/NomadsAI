@@ -1,0 +1,21 @@
+# Extend Gitleaks' built-in rules and narrowly document the two reviewed findings.
+[extend]
+useDefault = true
+
+# The NVIDIA NIM credential was revoked. Suppress only its original finding,
+# scoped to the exact introducing commit and historical file. The credential
+# remains in Git history; this does not remove or rewrite that history.
+[[allowlists]]
+description = "Revoked NVIDIA NIM credential in its original historical file and commit"
+condition = "AND"
+commits = ["86222218649ce07ccc60feb1796dbfdf8603d076"]
+paths = ['''backend/app/services/llm_client\.py$''']
+
+# This historical changelog line describes API-key availability, not a secret.
+# Match both the exact file and the specific documentation phrase.
+[[allowlists]]
+description = "Documented Together.ai API-key phrase in historical changelog"
+condition = "AND"
+paths = ['''CHANGELOG\.md$''']
+regexTarget = "line"
+regexes = ['''Together\.ai Integration.*Free API keys''']
