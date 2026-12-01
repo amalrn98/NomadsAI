@@ -73,3 +73,26 @@ def test_legacy_itinerary_routes_are_removed():
     assert client.post("/api/itineraries/plan", json={}).status_code == 404
     assert client.get("/api/itineraries/surprise").status_code == 404
     assert client.get("/api/itineraries/destinations").status_code == 404
+
+
+def test_ambiguous_destination_returns_clarification_to_client(monkeypatch):
+    from app.services.ai_itinerary import DestinationClarificationError
+
+    async def fake_generate_dynamic_itinerary(**kwargs):
+        raise DestinationClarificationError("Which Springfield do you mean?")
+
+    monkeypatch.setattr(plan_router, "generate_dynamic_itinerary", fake_generate_dynamic_itinerary)
+    client = TestClient(app)
+    payload = {
+        "from_city": "Kochi, India",
+        "destination": "Springfield",
+        "departure_date": "2026-12-01",
+        "return_date": "2026-12-02",
+        "travelers": 1,
+        "budget": "medium",
+        "interests": ["culture"],
+    }
+
+    response = client.post("/api/plan/", json=payload)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Which Springfield do you mean?"

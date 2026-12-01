@@ -69,7 +69,10 @@ def test_itinerary_uses_search_context_and_marks_it_unverified(monkeypatch):
         ]
 
     async def fake_generate(messages, **kwargs):
-        captured["prompt"] = messages[-1]["content"]
+        request_text = messages[-1]["content"]
+        if request_text.startswith("Resolve this destination input."):
+            return json.dumps({"status": "resolved", "destination": "Kyoto, Japan"})
+        captured["prompt"] = request_text
         return json.dumps({
             "summary": "A one-day Kyoto plan",
             "estimated_budget": "Medium",
