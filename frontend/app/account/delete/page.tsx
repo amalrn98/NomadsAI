@@ -37,7 +37,7 @@ export default function DeleteAccountPage() {
         setStatus(body.detail || "Account deletion could not be completed.");
         return;
       }
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       router.replace("/auth?account_deleted=1");
     } catch {
       setStatus("The deletion result could not be confirmed. Contact support before trying again.");
