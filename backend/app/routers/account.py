@@ -61,4 +61,4 @@ async def delete_own_account(
 
     account_ref = hashlib.sha256(user["id"].encode("utf-8")).hexdigest()[:12]
     logger.info("Account deletion completed (account_ref=%s)", account_ref)
-    return {"deleted": True, "memory_rows_cascaded": True}
+    return {"deleted": True}
