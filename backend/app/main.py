@@ -67,6 +67,7 @@ def create_app() -> FastAPI:
             "redis": bool(
                 (os.getenv("RATE_LIMIT_STORAGE_URI") or os.getenv("REDIS_URL") or "").strip()
             ),
+            "account_deletion": bool(os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()),
         }
         if not all(checks.values()):
             raise HTTPException(
