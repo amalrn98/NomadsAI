@@ -79,3 +79,24 @@ def test_irrelevant_search_result_is_not_asserted_as_verified():
     )
     assert len(sources) == 1
     assert sources[0]["verified"] is False
+
+def test_missing_top_level_sections_are_derived_from_day_content():
+    payload = _valid_payload()
+    payload.pop("cultural_insights")
+    payload.pop("local_recommendations")
+    payload.pop("travel_tips")
+
+    result = _validate_itinerary(payload, "Kochi", 1, "Delhi", "medium")
+
+    assert result["cultural_insights"] == "Observe local etiquette."
+    assert result["local_recommendations"] == "Visit early."
+    assert result["travel_tips"] == "Check transit times."
+
+
+def test_explicit_top_level_sections_are_preserved():
+    payload = _valid_payload()
+    payload["cultural_insights"] = "Respect local customs across the city."
+
+    result = _validate_itinerary(payload, "Kochi", 1, "Delhi", "medium")
+
+    assert result["cultural_insights"] == "Respect local customs across the city."
