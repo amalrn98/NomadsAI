@@ -190,7 +190,7 @@ def test_digest_failure_logs_do_not_expose_provider_details(monkeypatch, caplog)
 def test_digest_requires_idempotency_key():
     _sign_in()
     try:
-        response = TestClient(app).post("/api/digest/send", json={})
+        response = TestClient(app, client=("203.0.113.88", 1234)).post("/api/digest/send", json={})
     finally:
         _sign_out()
     assert response.status_code == 400
