@@ -1,0 +1,23 @@
+# Never include local credentials in a production build context.
+.env
+.env.*
+!.env.example
+
+# Development-only files and Python artifacts.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+tests/
+test_*.py
+requirements-dev.txt
+
+# Repository metadata and editor state.
+.git/
+.github/
+.vscode/
+.idea/
