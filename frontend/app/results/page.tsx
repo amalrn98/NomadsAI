@@ -31,6 +31,7 @@ interface TravelPlan {
     cultural_insight?: string;
     local_secrets?: string;
     travel_tips?: string;
+    verification_status?: string;
   }>;
   highlights: string[];
   estimated_budget: string;
@@ -44,7 +45,8 @@ interface TravelPlan {
   data_status?: string;
   verified?: boolean;
   retrieved_at?: string | null;
-  sources?: Array<{ title: string; url: string; snippet?: string }>;
+  sources?: Array<{ title: string; url: string; snippet?: string; retrieved_at?: string; published_at?: string | null; verified?: boolean; source_type?: string }>;
+  claim_provenance?: { status?: string; scope?: string; source_attribution?: string; sources_are_primary?: boolean };
   data_notice?: string;
 }
 
@@ -287,6 +289,7 @@ function ResultsPageContent() {
                       <div className="text-white">
                         <h3 className="text-2xl font-bold">Day {day.day}</h3>
                         <p className="text-blue-100">{day.title || day.theme || `Exploring ${travelPlan.destination}`}</p>
+                        <p className="mt-1 text-xs text-white/80">AI-generated suggestions, unverified</p>
                       </div>
                     </div>
                   </div>
