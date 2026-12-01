@@ -24,7 +24,7 @@ IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 
 
-async def _claim_idempotency_key(user_id: str, supplied_key: str):
+async def _claim_idempotency_key(user_id: str, supplied_key: str, request_fingerprint: str):
     """Reserve a digest request key in shared Redis and return any cached result.
 
     Local development without Redis remains usable, but does not provide
@@ -42,7 +42,7 @@ async def _claim_idempotency_key(user_id: str, supplied_key: str):
         return None, None, None
 
     account_ref = hashlib.sha256(user_id.encode("utf-8")).hexdigest()
-    request_ref = hashlib.sha256(supplied_key.encode("utf-8")).hexdigest()
+    request_ref = hashlib.sha256(f"{supplied_key}:{request_fingerprint}".encode("utf-8")).hexdigest()
     redis_key = f"nomadsai:digest:idempotency:{account_ref}:{request_ref}"
     try:
         client = Redis.from_url(redis_uri, decode_responses=True)
@@ -161,13 +161,14 @@ async def send_digest(
         )
 
     idem_client, idem_redis_key, cached_result = await _claim_idempotency_key(
-        user["id"], idempotency_key
+        user["id"], idempotency_key, hashlib.sha256((req.region or "").encode("utf-8")).hexdigest()
     )
     if cached_result is not None:
         if idem_client:
             await idem_client.aclose()
         return cached_result
 
+    delivery_submitted = False
     try:
         await _enforce_account_quota(user["id"])
         # Search current, source-linked travel news. Local fixture data is filtered
@@ -209,6 +210,7 @@ async def send_digest(
             subject="Nomad AI - Travel News Digest",
             body=body,
         )
+        delivery_submitted = True
         result = {"sent": True, "included_items": len(live_items)}
         if idem_client and idem_redis_key:
             await idem_client.set(
@@ -222,7 +224,7 @@ async def send_digest(
             await idem_client.delete(idem_redis_key)
         raise
     except Exception as exc:
-        if idem_client and idem_redis_key:
+        if idem_client and idem_redis_key and not delivery_submitted:
             try:
                 await idem_client.delete(idem_redis_key)
             except Exception as cleanup_exc:
@@ -230,6 +232,8 @@ async def send_digest(
                     "Digest idempotency reservation cleanup failed (%s)",
                     type(cleanup_exc).__name__,
                 )
+        if delivery_submitted:
+            logger.error("Digest was submitted but idempotency confirmation failed; reservation retained (%s)", type(exc).__name__)
         logger.error("Digest send failed (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=502,
