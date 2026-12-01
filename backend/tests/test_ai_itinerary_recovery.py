@@ -24,13 +24,15 @@ def _valid_model_payload():
     }
 
 
-def test_invalid_first_response_gets_one_repair_attempt(monkeypatch):
+def test_missing_required_field_gets_one_repair_attempt(monkeypatch):
     calls = []
 
     async def fake_generate(messages, **kwargs):
         calls.append(messages)
         if len(calls) == 1:
-            return "I could not format that as JSON."
+            incomplete = _valid_model_payload()
+            incomplete.pop("cultural_insights")
+            return json.dumps(incomplete)
         return json.dumps(_valid_model_payload())
 
     monkeypatch.setattr(ai_itinerary, "generate_completion", fake_generate)
