@@ -89,13 +89,10 @@ def _parse_json_object(response: str) -> dict[str, Any]:
 
 
 def _validate_itinerary(data: dict[str, Any], destination: str, days: int, from_city: str, budget: str) -> dict[str, Any]:
-    validated = {field: _clean_string(data.get(field), field) for field in _STRING_FIELDS}
-    estimated_budget = data.get("estimated_budget")
-    validated["estimated_budget"] = (
-        estimated_budget.strip()
-        if isinstance(estimated_budget, str) and estimated_budget.strip()
-        else _DEFAULT_ESTIMATED_BUDGET
-    )
+    # Validate the day-level source content first. Gemini sometimes omits redundant
+    # top-level narrative fields even when it supplies their required day-level
+    # equivalents. Derive those sections from the generated itinerary rather than
+    # failing the whole request or inventing additional travel facts.
     raw_days = data.get("itinerary")
     if not isinstance(raw_days, list) or len(raw_days) != days:
         raise ValueError(f"Expected exactly {days} itinerary days.")
@@ -124,13 +121,33 @@ def _validate_itinerary(data: dict[str, Any], destination: str, days: int, from_
             "local_secrets": _clean_string(item.get("local_secrets"), f"day {number} local_secrets"),
             "travel_tips": _clean_string(item.get("travel_tips"), f"day {number} travel_tips"),
         })
-    validated.update({
+
+    def section_or_derive(field: str, day_field: str) -> str:
+        value = data.get(field)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        derived = list(dict.fromkeys(day[day_field] for day in cleaned_days if day[day_field].strip()))
+        if not derived:
+            raise ValueError(f"Invalid or missing itinerary field: {field}")
+        return " ".join(derived)
+
+    estimated_budget = data.get("estimated_budget")
+    validated = {
+        "summary": _clean_string(data.get("summary"), "summary"),
+        "cultural_insights": section_or_derive("cultural_insights", "cultural_insight"),
+        "local_recommendations": section_or_derive("local_recommendations", "local_secrets"),
+        "travel_tips": section_or_derive("travel_tips", "travel_tips"),
+        "estimated_budget": (
+            estimated_budget.strip()
+            if isinstance(estimated_budget, str) and estimated_budget.strip()
+            else _DEFAULT_ESTIMATED_BUDGET
+        ),
         "itinerary": cleaned_days,
         "ai_provider": "Google Gemini",
         "from_city": from_city,
         "destination": destination,
         "total_days": days,
-    })
+    }
     return validated
 
 
