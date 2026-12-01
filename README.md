@@ -71,7 +71,7 @@ Activate the environment:
 Install and create the backend environment file:
 
     python -m pip install --upgrade pip
-    pip install -r requirements.txt
+    pip install -r requirements-dev.txt
     cp .env.example .env
 
 For Windows Command Prompt, use copy .env.example .env.

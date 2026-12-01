@@ -24,7 +24,7 @@ Redis and SMTP are optional locally. Features depending on them will not work wi
     # Windows PowerShell
     .venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip
-    pip install -r requirements.txt
+    pip install -r requirements-dev.txt
     cp .env.example .env
 
 For Windows Command Prompt, use copy .env.example .env.

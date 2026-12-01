@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "NomadsAI - AI-Powered Travel Intelligence",
-    description: "Enterprise-grade travel planning powered by NVIDIA's advanced AI",
+    description: "Travel planning and destination research powered by Google Gemini.",
   },
 };
 

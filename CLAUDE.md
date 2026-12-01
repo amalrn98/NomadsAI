@@ -65,7 +65,7 @@ The infrastructure budget is ₹0/month, free-tier-only. Do not add paid service
 10. Update this file when a lasting architecture or workflow decision changes.
 
 ## Quality gates
-Backend: from backend/, run python -m pytest -q.
+Backend: from backend/, install `pip install -r requirements-dev.txt`, then run `python -m pytest -q`.
 Frontend: from frontend/, run npm ci, npm run lint, npm run build.
 CI includes backend tests, Python and npm audits, frontend build, CodeQL, and Gitleaks. Check actual GitHub Actions results. Never assume a check passed because it exists in YAML.
 

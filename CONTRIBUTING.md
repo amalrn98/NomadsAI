@@ -15,7 +15,7 @@ For a large change, open an issue first to agree on scope and acceptance criteri
 Start from an up-to-date main branch and create a descriptive branch. Suggested prefixes: feat/, fix/, docs/, test/, refactor/, chore/. Make focused commits. Never commit .env files, credentials, local databases, build output, or generated caches. Push the branch and open a pull request against main. Do not push directly to main.
 
 ## Local checks
-Backend, from backend/: python -m pytest -q
+Backend, from backend/: install `pip install -r requirements-dev.txt`, then run `python -m pytest -q`
 Frontend, from frontend/: npm ci, npm run lint, npm run build
 
 Run checks relevant to the change. If a check cannot run, explain why in the PR. Add regression tests for bug fixes and tests for new behavior where practical.
