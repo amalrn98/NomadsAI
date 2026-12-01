@@ -16,6 +16,7 @@ export default function DigestPage() {
 	const [busy, setBusy] = useState(false);
 	const [pendingDigest, setPendingDigest] = useState<PendingDigest | null>(null);
 	const idempotencyKey = useRef<string | null>(null);
+	const honeypot = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
 		const restorePendingRequest = () => {
@@ -64,7 +65,7 @@ export default function DigestPage() {
 					Authorization: `Bearer ${token}`,
 					"Idempotency-Key": request.key,
 				},
-				body: JSON.stringify({ region: request.region || null }),
+				body: JSON.stringify({ region: request.region || null, website: honeypot.current?.value ?? "" }),
 			});
 			if (res.ok) {
 				idempotencyKey.current = null;
@@ -89,6 +90,15 @@ export default function DigestPage() {
 
 	return (
 		<div className="space-y-6">
+			<input
+				ref={honeypot}
+				type="text"
+				name="website"
+				autoComplete="off"
+				tabIndex={-1}
+				aria-hidden="true"
+				className="hidden"
+			/>
 			<h1 className="text-2xl font-semibold">Weekly Email Digest</h1>
 			<p className="text-sm text-white/70">
 				Get source-linked travel news sent to the email address on your account.
