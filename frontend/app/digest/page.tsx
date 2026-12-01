@@ -18,19 +18,23 @@ export default function DigestPage() {
 	const idempotencyKey = useRef<string | null>(null);
 
 	useEffect(() => {
-		try {
-			const stored = sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
-			if (!stored) return;
-			const parsed = JSON.parse(stored) as PendingDigest;
-			if (typeof parsed.key === "string" && typeof parsed.region === "string") {
-				idempotencyKey.current = parsed.key;
-				setPendingDigest(parsed);
-				setRegion(parsed.region);
-				setStatus("A previous digest request may still be processing. Retry it to safely check its result.");
+		const restorePendingRequest = () => {
+			try {
+				const stored = sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+				if (!stored) return;
+				const parsed = JSON.parse(stored) as PendingDigest;
+				if (typeof parsed.key === "string" && typeof parsed.region === "string") {
+					idempotencyKey.current = parsed.key;
+					setPendingDigest(parsed);
+					setRegion(parsed.region);
+					setStatus("A previous digest request may still be processing. Retry it to safely check its result.");
+				}
+			} catch {
+				sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
 			}
-		} catch {
-			sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
-		}
+		};
+		const timer = window.setTimeout(restorePendingRequest, 0);
+		return () => window.clearTimeout(timer);
 	}, []);
 
 	async function sendDigest() {
