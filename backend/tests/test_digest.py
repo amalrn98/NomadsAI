@@ -288,3 +288,49 @@ def test_concurrent_processing_duplicate_is_rejected(monkeypatch):
             )
         return exc.value.status_code
     assert asyncio.run(run()) == 409
+
+
+def test_digest_rejects_honeypot():
+    _sign_in()
+    try:
+        response = TestClient(app).post(
+            "/api/digest/send",
+            json={"region": "Europe", "website": "https://spam.example"},
+            headers={"Idempotency-Key": "digest-honeypot-001"},
+        )
+    finally:
+        _sign_out()
+    assert response.status_code == 400
+    assert "could not be accepted" in response.text
+
+
+def test_digest_global_daily_quota_is_shared_and_bounded(monkeypatch):
+    class FakeRedisClient:
+        def __init__(self):
+            self.count = 0
+            self.keys = []
+        async def eval(self, script, numkeys, key, seconds):
+            self.keys.append((key, seconds))
+            self.count += 1
+            return self.count
+        async def aclose(self):
+            pass
+    fake = FakeRedisClient()
+    class FakeRedis:
+        @classmethod
+        def from_url(cls, uri, decode_responses=True):
+            return fake
+    monkeypatch.setenv("RATE_LIMIT_STORAGE_URI", "redis://global-quota-test")
+    monkeypatch.setenv("DIGEST_GLOBAL_DAILY_LIMIT", "50")
+    monkeypatch.setattr(digest_router, "Redis", FakeRedis)
+    async def run():
+        for _ in range(50):
+            await digest_router._enforce_global_daily_quota()
+        with pytest.raises(HTTPException) as exc:
+            await digest_router._enforce_global_daily_quota()
+        return exc.value.status_code
+    assert asyncio.run(run()) == 429
+    assert fake.count == 51
+    assert all(key.startswith("nomadsai:digest:global:") for key, _ in fake.keys)
+    assert all(ttl == 172800 for _, ttl in fake.keys)
+
