@@ -293,10 +293,10 @@ def test_concurrent_processing_duplicate_is_rejected(monkeypatch):
 def test_digest_rejects_honeypot():
     _sign_in()
     try:
-        response = TestClient(app).post(
+        response = TestClient(app, client=("203.0.113.200", 1234)).post(
             "/api/digest/send",
             json={"region": "Europe", "website": "https://spam.example"},
-            headers={"Idempotency-Key": "digest-honeypot-001"},
+            headers={"Idempotency-Key": "honey-pot"},
         )
     finally:
         _sign_out()
