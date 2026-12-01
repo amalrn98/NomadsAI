@@ -47,7 +47,7 @@ Follow [DATABASE_BACKUPS.md](DATABASE_BACKUPS.md) using a separate Supabase proj
 
 ## 5. Gemini, streaming, and CORS smoke test (issue #17)
 
-Configure the Render secret `SMOKE_TEST_TOKEN`, GitHub Actions secret `PRODUCTION_SMOKE_TOKEN`, and repository variables `PRODUCTION_API_BASE` and `PRODUCTION_FRONTEND_ORIGIN`. Ensure the exact frontend origin is in Render `CORS_ORIGINS`. Run the manual Production smoke test workflow after deployment. It must pass process health, configuration readiness, CORS preflight including the digest idempotency header, Gemini generation, and Gemini streaming.
+Configure the Render secrets `SMOKE_TEST_TOKEN` and `SUPABASE_SERVICE_ROLE_KEY`, GitHub Actions secret `PRODUCTION_SMOKE_TOKEN`, and repository variables `PRODUCTION_API_BASE` and `PRODUCTION_FRONTEND_ORIGIN`. Ensure the exact frontend origin is in Render `CORS_ORIGINS`. Run the manual Production smoke test workflow after deployment. It must pass process health, configuration readiness (including the account-deletion Admin credential), CORS preflight including the digest idempotency header, Gemini generation, and Gemini streaming.
 
 A configured key or `/healthz` response alone does not prove the Gemini model is available. The smoke workflow consumes Gemini quota.
 

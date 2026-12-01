@@ -11,6 +11,7 @@ def test_readiness_reports_missing_production_configuration(monkeypatch):
         "SUPABASE_PUBLISHABLE_KEY",
         "RATE_LIMIT_STORAGE_URI",
         "REDIS_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -25,13 +26,19 @@ def test_readiness_passes_when_required_services_are_configured(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "test-publishable-key")
     monkeypatch.setenv("RATE_LIMIT_STORAGE_URI", "rediss://example:6379")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "server-only-test-secret")
 
     response = TestClient(app).get("/readyz")
 
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "checks": {"gemini": True, "supabase": True, "redis": True},
+        "checks": {
+            "gemini": True,
+            "supabase": True,
+            "redis": True,
+            "account_deletion": True,
+        },
     }
 
 
@@ -133,3 +140,17 @@ def test_cors_preflight_rejects_unrelated_preview_origin(monkeypatch):
     )
 
     assert response.status_code == 400
+
+
+
+def test_readiness_fails_when_account_deletion_admin_secret_is_missing(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "test-publishable-key")
+    monkeypatch.setenv("RATE_LIMIT_STORAGE_URI", "rediss://example:6379")
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+
+    response = TestClient(app).get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["checks"]["account_deletion"] is False
