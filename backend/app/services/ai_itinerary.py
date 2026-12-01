@@ -10,6 +10,26 @@ from typing import Any
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+_DESTINATION_ALIASES = {
+    "kaula lumpur": "Kuala Lumpur",
+    "kuala lumpur": "Kuala Lumpur",
+}
+
+
+def _normalise_destination(destination: str) -> str:
+    """Resolve known high-confidence spelling variants without guessing arbitrary places."""
+    cleaned = " ".join(destination.strip().split())
+    return _DESTINATION_ALIASES.get(cleaned.casefold(), cleaned)
+
+
+def _is_destination_relevant(item: dict, destination: str) -> bool:
+    """Reject search snippets that do not mention the requested destination."""
+    tokens = [token.casefold() for token in destination.split() if len(token) > 2]
+    if not tokens:
+        return False
+    haystack = " ".join(str(item.get(key) or "") for key in ("title", "snippet", "href")).casefold()
+    return all(token in haystack for token in tokens)
+
 from .llm_provider import generate_completion
 from .web_search import search_web
 
@@ -18,10 +38,12 @@ _DEFAULT_ESTIMATED_BUDGET = "Estimate unavailable. Verify current prices indepen
 _STRING_FIELDS = ("summary", "cultural_insights", "local_recommendations", "travel_tips")
 
 
-def _normalise_search_sources(search_results: list[dict], retrieved_at: str) -> list[dict[str, Any]]:
+def _normalise_search_sources(search_results: list[dict], retrieved_at: str, destination: str) -> list[dict[str, Any]]:
     """Keep safe HTTPS references and preserve explicit, non-authoritative provenance."""
     sources: list[dict[str, Any]] = []
     for item in search_results:
+        if not _is_destination_relevant(item, destination):
+            continue
         url = item.get("href")
         if not isinstance(url, str):
             continue
@@ -198,6 +220,7 @@ async def generate_dynamic_itinerary(
     departure_date: str | None = None,
     return_date: str | None = None,
 ) -> dict[str, Any]:
+    destination = _normalise_destination(destination)
     interests = interests or ["culture", "food", "sightseeing"]
 
     sources: list[dict[str, Any]] = []
@@ -205,13 +228,13 @@ async def generate_dynamic_itinerary(
     try:
         search_results = await asyncio.wait_for(
             search_web(
-                f"{destination} official tourism visitor information attractions transport",
-                max_results=5,
+                f'"{destination}" official tourism visitor information attractions transport',
+                max_results=8,
             ),
             timeout=12,
         )
         retrieved_at = datetime.now(timezone.utc).isoformat()
-        sources = _normalise_search_sources(search_results, retrieved_at)
+        sources = _normalise_search_sources(search_results, retrieved_at, destination)
     except Exception:
         logger.warning("Travel reference search failed for destination %s", destination, exc_info=True)
 
