@@ -228,7 +228,7 @@ def test_idempotency_key_is_scoped_and_caches_success(monkeypatch):
 
     async def run():
         client, key, cached = await digest_router._claim_idempotency_key(
-            USER["id"], "digest-request-123"
+            USER["id"], "digest-request-123", "region-europe"
         )
         assert cached is None
         await client.set(key, 'done:{"sent":true,"included_items":2}', ex=86400)
@@ -274,7 +274,7 @@ def test_idempotency_key_rejects_concurrent_duplicate(monkeypatch):
 
     async def run():
         client, _, _ = await digest_router._claim_idempotency_key(
-            USER["id"], "digest-request-456"
+            USER["id"], "digest-request-456", "region-asia"
         )
         await client.aclose()
         with pytest.raises(HTTPException) as exc:
