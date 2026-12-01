@@ -31,7 +31,7 @@ def test_missing_required_field_gets_one_repair_attempt(monkeypatch):
         calls.append(messages)
         if len(calls) == 1:
             incomplete = _valid_model_payload()
-            incomplete.pop("cultural_insights")
+            incomplete["itinerary"][0].pop("cultural_insight")
             return json.dumps(incomplete)
         return json.dumps(_valid_model_payload())
 
