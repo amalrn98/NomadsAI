@@ -38,11 +38,11 @@ _DEFAULT_ESTIMATED_BUDGET = "Estimate unavailable. Verify current prices indepen
 _STRING_FIELDS = ("summary", "cultural_insights", "local_recommendations", "travel_tips")
 
 
-def _normalise_search_sources(search_results: list[dict], retrieved_at: str, destination: str) -> list[dict[str, Any]]:
+def _normalise_search_sources(search_results: list[dict], retrieved_at: str, destination: str | None = None) -> list[dict[str, Any]]:
     """Keep safe HTTPS references and preserve explicit, non-authoritative provenance."""
     sources: list[dict[str, Any]] = []
     for item in search_results:
-        if not _is_destination_relevant(item, destination):
+        if destination is not None and not _is_destination_relevant(item, destination):
             continue
         url = item.get("href")
         if not isinstance(url, str):
@@ -229,7 +229,7 @@ async def generate_dynamic_itinerary(
         search_results = await asyncio.wait_for(
             search_web(
                 f'"{destination}" official tourism visitor information attractions transport',
-                max_results=8,
+                max_results=5,
             ),
             timeout=12,
         )
