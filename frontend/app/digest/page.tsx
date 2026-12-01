@@ -25,8 +25,9 @@ export default function DigestPage() {
 			return;
 		}
 		setBusy(true);
-		const requestKey = idempotencyKey.current ?? crypto.randomUUID();
+		const requestKey = idempotencyKey.current ?? sessionStorage.getItem("nomadsai:digest:idempotency") ?? crypto.randomUUID();
 		idempotencyKey.current = requestKey;
+		sessionStorage.setItem("nomadsai:digest:idempotency", requestKey);
 		try {
 			const res = await fetch(`${API_BASE}/api/digest/send`, {
 				method: "POST",
@@ -39,6 +40,7 @@ export default function DigestPage() {
 			});
 			if (res.ok) {
 				idempotencyKey.current = null;
+				sessionStorage.removeItem("nomadsai:digest:idempotency");
 				setStatus("Sent! Check the inbox of your account email.");
 			} else if (res.status === 401) {
 				setNeedsSignIn(true);
