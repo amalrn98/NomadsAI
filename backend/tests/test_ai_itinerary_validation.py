@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 
 from app.services.ai_itinerary import _validate_itinerary
@@ -45,8 +46,7 @@ def test_other_required_itinerary_fields_remain_strict():
     with pytest.raises(ValueError, match="summary"):
         _validate_itinerary(payload, "Kochi", 1, "Delhi", "medium")
 
-@pytest.mark.asyncio
-async def test_destination_spelling_is_resolved_by_gemini(monkeypatch):
+def test_destination_spelling_is_resolved_by_gemini(monkeypatch):
     import json
     from app.services import ai_itinerary
 
@@ -55,11 +55,10 @@ async def test_destination_spelling_is_resolved_by_gemini(monkeypatch):
         return json.dumps({"status": "resolved", "destination": "Kuala Lumpur, Malaysia"})
 
     monkeypatch.setattr(ai_itinerary, "generate_completion", fake_generate_completion)
-    assert await ai_itinerary._resolve_destination_with_gemini("Kaula Lumpur") == "Kuala Lumpur, Malaysia"
+    assert asyncio.run(ai_itinerary._resolve_destination_with_gemini("Kaula Lumpur")) == "Kuala Lumpur, Malaysia"
 
 
-@pytest.mark.asyncio
-async def test_ambiguous_destination_requests_clarification(monkeypatch):
+def test_ambiguous_destination_requests_clarification(monkeypatch):
     import json
     from app.services import ai_itinerary
 
@@ -67,8 +66,8 @@ async def test_ambiguous_destination_requests_clarification(monkeypatch):
         return json.dumps({"status": "ambiguous", "question": "Which Springfield do you mean?"})
 
     monkeypatch.setattr(ai_itinerary, "generate_completion", fake_generate_completion)
-    with pytest.raises(ValueError, match="Which Springfield"):
-        await ai_itinerary._resolve_destination_with_gemini("Springfield")
+    with pytest.raises(ai_itinerary.DestinationClarificationError, match="Which Springfield"):
+        asyncio.run(ai_itinerary._resolve_destination_with_gemini("Springfield"))
 
 
 def test_irrelevant_search_result_is_not_asserted_as_verified():
