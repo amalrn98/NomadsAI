@@ -39,6 +39,7 @@ Configure these values in Render:
 - GEMINI_MODEL: optional, currently gemini-3.8-flash.
 - SUPABASE_URL: project URL.
 - SUPABASE_PUBLISHABLE_KEY: publishable key.
+- SUPABASE_SERVICE_ROLE_KEY: Supabase secret/service-role key used only by the backend Admin API for user-requested account deletion. Never expose it to the frontend or commit it to source control.
 - SMOKE_TEST_TOKEN: high-entropy secret used only by the manual production smoke test.
 - CORS_ORIGINS: exact frontend origin, e.g. https://your-domain.example.
 - RATE_LIMIT_STORAGE_URI: Upstash Redis TLS connection URI, required in production.

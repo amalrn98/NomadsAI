@@ -150,6 +150,7 @@ GitHub Actions also runs dependency audits, CodeQL, and Gitleaks. Check actual w
 | GEMINI_MODEL | Backend | Model identifier, code default gemini-3.8-flash |
 | SUPABASE_URL | Backend | Supabase project URL |
 | SUPABASE_PUBLISHABLE_KEY | Backend | Supabase publishable key for Auth validation and user-scoped data access |
+| SUPABASE_SERVICE_ROLE_KEY | Backend only | Supabase Admin API credential for confirmed self-service account deletion. Never expose it to the browser. |
 | CORS_ORIGINS | Backend | Comma-separated allowed frontend origins |
 | RATE_LIMIT_STORAGE_URI | Backend | Redis URI for shared rate limits |
 | REDIS_URL | Backend | Alternative Redis URI |

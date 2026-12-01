@@ -22,10 +22,13 @@ There is no automatic age-based deletion or scheduled retention window. A memory
 ## User deletion controls
 
 - Individual memories can be deleted from the travel journal.
-- Full account deletion is not currently self-service in the application. It must be performed by a Supabase project administrator through the Auth user-management controls.
-- If a user requests full account deletion, the maintainer must verify the account identity, delete the Auth user, and confirm the associated memory rows were removed.
+- The application exposes a self-service deletion page at `/account/delete`. The signed-in user must provide the verified account email and type `DELETE MY ACCOUNT`.
+- The backend derives the Auth user ID from the validated Supabase session. It never accepts a user ID from the request body.
+- The backend uses `SUPABASE_SERVICE_ROLE_KEY` only on the server to call the Supabase Admin delete-user endpoint. This secret must never be exposed to the browser.
+- Supabase Auth deletion cascades to that user's `public.travel_memories` rows through the foreign key.
+- The endpoint is disabled and fails closed until `SUPABASE_SERVICE_ROLE_KEY` is configured in Render.
 - Manual database backups can retain deleted memory data until those backup files are securely removed under the backup operator's retention policy. See [DATABASE_BACKUPS.md](DATABASE_BACKUPS.md).
 
 ## Verification status
 
-Automated tests cover token-derived ownership and user-scoped API filters. Live cross-account isolation and full account-deletion behavior still require verification against the production Supabase project using two test accounts. Do not treat those live checks as complete until they pass.
+Automated tests cover token-derived ownership, user-scoped API filters, deletion confirmation, and server-only use of the Admin API credential. Live cross-account isolation and the Auth deletion cascade still require verification against the production Supabase project using disposable test accounts. Do not treat those live checks as complete until they pass.

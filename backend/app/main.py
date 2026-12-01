@@ -9,7 +9,7 @@ import os
 from dotenv import load_dotenv
 
 from .rate_limit import limiter
-from .routers import signals, digest, chat, plan, memory
+from .routers import signals, digest, chat, plan, memory, account
 from .services.llm_provider import get_ai_provider_info, generate_completion, stream_completion
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
     app.include_router(plan.router, prefix="/api/plan", tags=["plan"])
     app.include_router(memory.router, prefix="/api/memory", tags=["memory"])
+    app.include_router(account.router, prefix="/api/account", tags=["account"])
 
     @app.get("/")
     def root():

@@ -53,6 +53,7 @@ export default function Navigation() {
 								<span className="absolute bottom-0 left-0 w-0 h-0.5 bg-gradient-accent group-hover:w-full transition-all duration-300"></span>
 							</span>
 						</Link>
+						<Link href="/account/delete" className="group flex items-center gap-2 text-gray-300 hover:text-accent-400 transition-colors duration-200"><span className="relative font-medium">Account deletion</span></Link>
 						<Link href="/auth" className="group flex items-center gap-2 text-gray-300 hover:text-accent-400 transition-colors duration-200">
 							<span className="relative font-medium">
 								Account
@@ -94,6 +95,7 @@ export default function Navigation() {
 							<Link href="/memories" className="text-gray-300 hover:text-accent-400 transition-colors duration-200 py-2">
 								Memories
 							</Link>
+							<Link href="/account/delete" className="text-gray-300 hover:text-accent-400 transition-colors duration-200 py-2">Account deletion</Link>
 							<Link href="/auth" className="text-gray-300 hover:text-accent-400 transition-colors duration-200 py-2">
 								Account
 							</Link>
