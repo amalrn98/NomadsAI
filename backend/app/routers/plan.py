@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from ..rate_limit import limiter
 from ..models import TravelPlanRequest, TravelPlanResponse
-from ..services.ai_itinerary import generate_dynamic_itinerary
+from ..services.ai_itinerary import DestinationClarificationError, generate_dynamic_itinerary
 from ..services.llm_provider import is_configured, get_ai_provider_info
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,8 @@ async def plan_travel(request: Request, response: Response, payload: TravelPlanR
         )
     except HTTPException:
         raise
+    except DestinationClarificationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Travel plan generation failed")
         raise HTTPException(status_code=502, detail="The itinerary service could not generate a valid plan. Please retry.") from exc
