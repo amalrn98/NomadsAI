@@ -1,4 +1,5 @@
 name: One-time branch cleanup
+# One-time branch cleanup trigger.
 
 on:
   push:
