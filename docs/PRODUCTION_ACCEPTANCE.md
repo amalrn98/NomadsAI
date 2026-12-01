@@ -21,11 +21,11 @@ Full account deletion must remove the Supabase Auth identity and rely on the `ON
 
 1. Create a disposable test account and at least one travel memory.
 2. Record the Auth user UUID and memory row count.
-3. Delete the disposable Auth user using the Supabase project administrator controls.
+3. After the self-service deletion route is merged and `SUPABASE_SERVICE_ROLE_KEY` is configured in Render, sign in as that disposable account and use `/account/delete`. Enter the account email and the exact confirmation phrase.
 4. Verify the Auth user no longer exists and the memory row count for that UUID is zero.
 5. Verify that retained manual backup files are handled under the backup retention policy. Deleting a live row does not rewrite previously created backup files.
 
-Do not run this procedure against a real user's account. Account deletion is not considered verified until the cascade and retained-backup behavior are both checked.
+If the self-service route is not configured, use the Supabase administrator controls only as a separate cascade test. That does not verify the self-service flow. Do not run this procedure against a real user's account. Account deletion is not considered verified until the Auth deletion, memory cascade, and retained-backup behavior are all checked.
 
 ## 3. Redis multi-client and restart behavior (issue #16)
 
