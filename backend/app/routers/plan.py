@@ -63,6 +63,11 @@ async def plan_travel(request: Request, response: Response, payload: TravelPlanR
                 "day": item.get("day"),
                 "title": item.get("theme") or item.get("title"),
                 "activities": [_activity_text(activity) for activity in activities],
+                "verification_status": "unverified",
+                "activity_provenance": [
+                    {"activity_index": index, "verification_status": "unverified", "source_refs": []}
+                    for index, _ in enumerate(activities)
+                ],
             })
 
         first_day = raw_days[0]
@@ -86,6 +91,12 @@ async def plan_travel(request: Request, response: Response, payload: TravelPlanR
             verified=bool(data.get("verified", False)),
             retrieved_at=data.get("retrieved_at"),
             sources=data.get("sources", []),
+            claim_provenance=data.get("claim_provenance", {
+                "status": "unverified",
+                "scope": "all generated itinerary text, highlights, and estimates",
+                "source_attribution": "No claim-level source attribution is available.",
+                "sources_are_primary": False,
+            }),
             data_notice=data.get(
                 "data_notice",
                 "AI-generated planning suggestions are unverified. Check official sources for "
