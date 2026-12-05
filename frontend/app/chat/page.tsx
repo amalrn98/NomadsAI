@@ -1,325 +1,268 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import { clsx } from "clsx";
-import { Send, User, Bot, Loader2, Sparkles, MapPin, Calendar, Users, DollarSign } from "lucide-react";
-import { Button, Input, Card } from "../../components/ui";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowUp, MapPin, Square, X } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { Markdown } from "@/components/Markdown";
+import { RouteGlyph } from "@/components/Wordmark";
+import { API_BASE, friendlyStatus, warmBackend } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+type Message = { id: string; role: "user" | "assistant"; content: string; failed?: boolean };
 
-type Message = {
-	id: string;
-	role: "user" | "assistant";
-	content: string;
-	timestamp: Date;
-};
+const SUGGESTIONS = [
+  "What should I pack for Iceland in October?",
+  "Is a week enough for Rajasthan, and which cities should I pick?",
+  "How do I get from Tokyo to Kyoto, and is a rail pass worth it?",
+  "What tipping customs should I know for Morocco?",
+];
 
-type TravelContext = {
-	destination?: string;
-	dates?: string;
-	travelers?: number;
-	budget?: string;
-	interests?: string[];
-};
+// Backend limits: 30 messages, 8000 characters each, 24000 in total.
+const HISTORY_LIMIT = 20;
+const MAX_INPUT = 4000;
+
+function newId() {
+  return Math.random().toString(36).slice(2);
+}
 
 export default function ChatPage() {
-	const [messages, setMessages] = useState<Message[]>([
-		{
-			id: "1",
-			role: "assistant",
-			content: "Hello! I'm your AI travel assistant powered by Google Gemini. I can help you plan trips, discover destinations, and provide cultural insights. What would you like to know about travel?",
-			timestamp: new Date()
-		}
-	]);
-	const [inputMessage, setInputMessage] = useState("");
-	const [isLoading, setIsLoading] = useState(false);
-	const [travelContext] = useState<TravelContext>({});
-	const messagesEndRef = useRef<HTMLDivElement>(null);
+  return (
+    <Suspense>
+      <Chat />
+    </Suspense>
+  );
+}
 
-	const scrollToBottom = () => {
-		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-	};
+function Chat() {
+  const params = useSearchParams();
+  const [destination, setDestination] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
-	useEffect(() => {
-		scrollToBottom();
-	}, [messages]);
+  useEffect(() => {
+    warmBackend();
+    const place = params.get("destination")?.trim().slice(0, 160);
+    // Read the trip context from the link once.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (place) setDestination(place);
+  }, [params]);
 
-	const handleSendMessage = async () => {
-		if (!inputMessage.trim() || isLoading) return;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
-		const userMessage: Message = {
-			id: Date.now().toString(),
-			role: "user",
-			content: inputMessage,
-			timestamp: new Date()
-		};
-		const assistantId = (Date.now() + 1).toString();
-		const assistantPlaceholder: Message = {
-			id: assistantId,
-			role: "assistant",
-			content: "",
-			timestamp: new Date()
-		};
-		const requestMessages = [
-			...messages.map(msg => ({ role: msg.role, content: msg.content })),
-			{ role: "user" as const, content: inputMessage }
-		];
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-		setMessages(prev => [...prev, userMessage, assistantPlaceholder]);
-		setInputMessage("");
-		setIsLoading(true);
+  function resizeInput() {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }
 
-		try {
-			const response = await fetch(`${API_BASE}/api/chat/stream`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					messages: requestMessages,
-					destination: travelContext.destination,
-					travel_context: travelContext
-				}),
-			});
-			if (!response.ok || !response.body) {
-				throw new Error("The chat service could not start a response.");
-			}
+  function updateAssistant(id: string, change: (m: Message) => Message) {
+    setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)));
+  }
 
-			const reader = response.body.getReader();
-			const decoder = new TextDecoder();
-			let buffer = "";
-			const consumeEvent = (event: string) => {
-				const dataLine = event.split("\n").find(line => line.startsWith("data:"));
-				if (!dataLine) return;
-				const payload = JSON.parse(dataLine.slice(5).trim());
-				if (payload.type === "content" && typeof payload.content === "string") {
-					setMessages(prev => prev.map(message =>
-						message.id === assistantId
-							? { ...message, content: message.content + payload.content }
-							: message
-					));
-				} else if (payload.type === "error") {
-					throw new Error(payload.error || "The chat stream failed.");
-				}
-			};
+  async function send(text: string) {
+    const content = text.trim().slice(0, MAX_INPUT);
+    if (!content || streaming) return;
 
-			while (true) {
-				const { value, done } = await reader.read();
-				buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-				const events = buffer.split("\n\n");
-				buffer = events.pop() || "";
-				events.forEach(consumeEvent);
-				if (done) break;
-			}
-			if (buffer.trim()) consumeEvent(buffer);
-		} catch (error) {
-			console.error("Error sending message:", error);
-			setMessages(prev => prev.map(message =>
-				message.id === assistantId
-					? { ...message, content: "I'm experiencing technical difficulties. Please try again in a moment." }
-					: message
-			));
-		} finally {
-			setIsLoading(false);
-		}
-	};
+    const user: Message = { id: newId(), role: "user", content };
+    const assistantId = newId();
+    const history = [...messages.filter((m) => m.content.trim() && !m.failed), user]
+      .slice(-HISTORY_LIMIT)
+      .map(({ role, content }) => ({ role, content }));
 
-	const handleKeyPress = (e: React.KeyboardEvent) => {
-		if (e.key === "Enter" && !e.shiftKey) {
-			e.preventDefault();
-			handleSendMessage();
-		}
-	};
+    setMessages((prev) => [...prev, user, { id: assistantId, role: "assistant", content: "" }]);
+    setInput("");
+    requestAnimationFrame(resizeInput);
+    setStreaming(true);
 
-	const quickPrompts = [
-		"Plan a 5-day business trip to Tokyo",
-		"What are the best restaurants in Paris?",
-		"Tell me about cultural etiquette in Dubai",
-		"Recommend hidden gems in Barcelona",
-		"Plan a romantic weekend in Venice"
-	];
+    const controller = new AbortController();
+    abortRef.current = controller;
 
-	const handleQuickPrompt = (prompt: string) => {
-		setInputMessage(prompt);
-	};
+    try {
+      const response = await fetch(`${API_BASE}/api/chat/stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history, destination: destination || undefined }),
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) throw new Error(friendlyStatus(response.status));
 
-	return (
-		<div className="min-h-screen bg-gray-950">
-			<div className="container mx-auto py-8">
-				{/* Header */}
-				<div className="text-center mb-8">
-					<h1 className="heading-2xl text-gradient mb-4">
-						AI Travel Assistant
-					</h1>
-					<p className="text-gray-300 max-w-2xl mx-auto">
-						Powered by Google Gemini for intelligent travel planning, 
-						cultural insights, and personalized recommendations.
-					</p>
-				</div>
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const handle = (event: string) => {
+        const line = event.split("\n").find((l) => l.startsWith("data:"));
+        if (!line) return;
+        const payload = JSON.parse(line.slice(5).trim());
+        if (payload.type === "content" && typeof payload.content === "string") {
+          updateAssistant(assistantId, (m) => ({ ...m, content: m.content + payload.content }));
+        } else if (payload.type === "error") {
+          throw new Error(payload.error || "The reply stopped early. Try again.");
+        }
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+        events.forEach(handle);
+        if (done) break;
+      }
+      if (buffer.trim()) handle(buffer);
+    } catch (err) {
+      if (controller.signal.aborted) {
+        updateAssistant(assistantId, (m) => (m.content ? m : { ...m, content: "Stopped.", failed: true }));
+      } else {
+        const message =
+          err instanceof TypeError
+            ? "Could not reach the NomadsAI server. It may be waking up; try again in a few seconds."
+            : err instanceof Error
+              ? err.message
+              : "The reply stopped early. Try again.";
+        updateAssistant(assistantId, (m) => ({ ...m, content: m.content ? `${m.content}\n\n${message}` : message, failed: !m.content }));
+      }
+    } finally {
+      setStreaming(false);
+      abortRef.current = null;
+      inputRef.current?.focus();
+    }
+  }
 
-				<div className="grid lg:grid-cols-4 gap-8">
-					{/* Chat Interface */}
-					<div className="lg:col-span-3">
-						<Card className="h-[600px] flex flex-col">
-							{/* Messages */}
-							<div className="flex-1 overflow-y-auto p-6 space-y-4">
-								{messages.map((message) => (
-									<div
-										key={message.id}
-										className={clsx(
-											"flex gap-3",
-											message.role === "user" ? "justify-end" : "justify-start"
-										)}
-									>
-										{message.role === "assistant" && (
-											<div className="w-8 h-8 bg-accent-500/20 rounded-full flex items-center justify-center flex-shrink-0">
-												<Bot className="w-4 h-4 text-accent-400" />
-											</div>
-										)}
-										
-										<div
-											className={clsx(
-												"max-w-[80%] rounded-lg p-4",
-												message.role === "user"
-													? "bg-accent-500 text-white"
-													: "bg-gray-800 text-gray-100"
-											)}
-										>
-											<div className="whitespace-pre-wrap">{message.content}</div>
-											<div className="text-xs opacity-70 mt-2">
-												{message.timestamp.toLocaleTimeString()}
-											</div>
-										</div>
+  const empty = messages.length === 0;
 
-										{message.role === "user" && (
-											<div className="w-8 h-8 bg-gray-700 rounded-full flex items-center justify-center flex-shrink-0">
-												<User className="w-4 h-4 text-gray-300" />
-											</div>
-										)}
-									</div>
-								))}
-								
-								{isLoading && (
-									<div className="flex gap-3 justify-start">
-										<div className="w-8 h-8 bg-accent-500/20 rounded-full flex items-center justify-center flex-shrink-0">
-											<Bot className="w-4 h-4 text-accent-400" />
-										</div>
-										<div className="bg-gray-800 rounded-lg p-4">
-											<div className="flex items-center gap-2">
-												<Loader2 className="w-4 h-4 animate-spin" />
-												<span className="text-gray-300">AI is thinking...</span>
-											</div>
-										</div>
-									</div>
-								)}
-								
-								<div ref={messagesEndRef} />
-							</div>
+  return (
+    <AppShell fullHeight footer={false}>
+      <div className="mx-auto flex h-full max-w-3xl flex-col px-4 sm:px-6">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto py-6" aria-live="polite" aria-busy={streaming}>
+          {empty ? (
+            <div className="flex h-full flex-col justify-end pb-4 md:justify-center">
+              <h1 className="text-display-lg font-bold">Ask about a trip</h1>
+              <p className="mt-3 max-w-xl text-muted">
+                Routes, timing, customs, what to pack, whether a plan is realistic. Gemini answers; check anything you
+                will pay for at the source.
+              </p>
+              <ul className="mt-6 grid gap-2 sm:grid-cols-2">
+                {SUGGESTIONS.map((s) => (
+                  <li key={s}>
+                    <button
+                      type="button"
+                      onClick={() => send(s)}
+                      className="h-full w-full rounded-field border border-line-soft bg-paper px-4 py-3 text-left text-sm leading-relaxed hover:border-ink/40"
+                    >
+                      {s}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <ol className="space-y-6">
+              {messages.map((m) => (
+                <li key={m.id} className={cn("flex gap-3", m.role === "user" && "justify-end")}>
+                  {m.role === "assistant" && <RouteGlyph className="mt-0.5 h-7 w-7 shrink-0" />}
+                  {m.role === "user" ? (
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-panel rounded-br-md bg-ink px-4 py-2.5 text-paper">
+                      <span className="sr-only">You: </span>
+                      {m.content}
+                    </div>
+                  ) : (
+                    <div className={cn("min-w-0 flex-1 pt-0.5", m.failed && "text-danger")}>
+                      <span className="sr-only">NomadsAI: </span>
+                      {m.content ? (
+                        <Markdown text={m.content} />
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-muted" role="status">
+                          Thinking
+                          <span className="inline-block h-4 w-0.5 animate-caret bg-ink" aria-hidden />
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
 
-							{/* Input Area */}
-							<div className="border-t border-gray-700 p-4">
-								<div className="flex gap-3">
-									<Input
-										value={inputMessage}
-										onChange={(e) => setInputMessage(e.target.value)}
-										onKeyPress={handleKeyPress}
-										placeholder="Ask me about travel destinations, planning, or cultural insights..."
-										className="flex-1"
-										disabled={isLoading}
-									/>
-									<Button
-										onClick={handleSendMessage}
-										disabled={!inputMessage.trim() || isLoading}
-										className="px-6"
-									>
-										<Send className="w-4 h-4" />
-									</Button>
-								</div>
-							</div>
-						</Card>
-					</div>
-
-					{/* Sidebar */}
-					<div className="space-y-6">
-						{/* Quick Prompts */}
-						<Card>
-							<h3 className="heading-md mb-4">Quick Prompts</h3>
-							<div className="space-y-3">
-								{quickPrompts.map((prompt, index) => (
-									<button
-										key={index}
-										onClick={() => handleQuickPrompt(prompt)}
-										className="w-full text-left p-3 bg-gray-800/50 rounded-lg hover:bg-gray-800 transition-colors duration-200 text-sm text-gray-300 hover:text-white"
-									>
-										{prompt}
-									</button>
-								))}
-							</div>
-						</Card>
-
-						{/* Travel Context */}
-						<Card>
-							<h3 className="heading-md mb-4">Travel Context</h3>
-							<div className="space-y-3 text-sm">
-								{travelContext.destination && (
-									<div className="flex items-center gap-2 text-gray-300">
-										<MapPin className="w-4 h-4 text-accent-400" />
-										<span>{travelContext.destination}</span>
-									</div>
-								)}
-								{travelContext.dates && (
-									<div className="flex items-center gap-2 text-gray-300">
-										<Calendar className="w-4 h-4 text-accent-400" />
-										<span>{travelContext.dates}</span>
-									</div>
-								)}
-								{travelContext.travelers && (
-									<div className="flex items-center gap-2 text-gray-300">
-										<Users className="w-4 h-4 text-accent-400" />
-										<span>{travelContext.travelers} travelers</span>
-									</div>
-								)}
-								{travelContext.budget && (
-									<div className="flex items-center gap-2 text-gray-300">
-										<DollarSign className="w-4 h-4 text-accent-400" />
-										<span>{travelContext.budget} budget</span>
-									</div>
-								)}
-								{!travelContext.destination && (
-									<div className="text-gray-500 text-xs">
-										No travel context set. Start a conversation to build context.
-									</div>
-								)}
-							</div>
-						</Card>
-
-						{/* AI Capabilities */}
-						<Card>
-							<h3 className="heading-md mb-4">AI Capabilities</h3>
-							<div className="space-y-3 text-sm text-gray-300">
-								<div className="flex items-center gap-2">
-									<Sparkles className="w-4 h-4 text-accent-400" />
-									<span>Intelligent travel planning</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<Sparkles className="w-4 h-4 text-accent-400" />
-									<span>Cultural insights & etiquette</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<Sparkles className="w-4 h-4 text-accent-400" />
-									<span>Hidden gem recommendations</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<Sparkles className="w-4 h-4 text-accent-400" />
-									<span>Budget optimization</span>
-								</div>
-								<div className="flex items-center gap-2">
-									<Sparkles className="w-4 h-4 text-accent-400" />
-									<span>Local knowledge & tips</span>
-								</div>
-							</div>
-						</Card>
-					</div>
-				</div>
-			</div>
-		</div>
-	);
+        <div className="border-t border-line-soft bg-chart pb-3 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          {destination && (
+            <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-signal-wash py-1 pl-3 pr-1 text-sm font-medium">
+              <MapPin className="h-3.5 w-3.5" aria-hidden />
+              Talking about {destination}
+              <button
+                type="button"
+                onClick={() => setDestination(null)}
+                className="ml-1 rounded-full p-1 hover:bg-ink/10"
+                aria-label={`Stop focusing on ${destination}`}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(input);
+            }}
+            className="flex items-end gap-2 rounded-panel border border-line bg-paper p-2 focus-within:border-ink"
+          >
+            <label htmlFor="chat-input" className="sr-only">
+              Message
+            </label>
+            <textarea
+              ref={inputRef}
+              id="chat-input"
+              rows={1}
+              value={input}
+              maxLength={MAX_INPUT}
+              onChange={(e) => {
+                setInput(e.target.value);
+                resizeInput();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send(input);
+                }
+              }}
+              placeholder={destination ? `Ask about ${destination}` : "Ask a travel question"}
+              className="max-h-[200px] min-h-[2.75rem] flex-1 resize-none bg-transparent px-3 py-2.5 leading-relaxed focus:outline-none"
+            />
+            {streaming ? (
+              <button
+                type="button"
+                onClick={() => abortRef.current?.abort()}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-paper hover:bg-ink-soft"
+                aria-label="Stop the reply"
+              >
+                <Square className="h-4 w-4 fill-current" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-signal text-ink hover:bg-signal-deep disabled:opacity-40"
+                aria-label="Send"
+              >
+                <ArrowUp className="h-5 w-5" aria-hidden />
+              </button>
+            )}
+          </form>
+          <p className="mt-2 hidden text-xs text-muted sm:block">
+            Enter to send, Shift and Enter for a new line. Conversations are not saved.
+          </p>
+        </div>
+      </div>
+    </AppShell>
+  );
 }

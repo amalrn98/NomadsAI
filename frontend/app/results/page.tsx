@@ -1,498 +1,317 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
-import { motion } from "framer-motion";
-import { useSearchParams } from "next/navigation";
-import { 
-  Plane, 
-  MapPin, 
-  Star, 
-  Lightbulb, 
-  Heart,
-  ArrowLeft,
-  Download,
-  Share2,
-  Clock,
-  DollarSign,
-  Globe,
-  Sparkles
-} from "lucide-react";
-import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Copy, MessageCircle, Printer, Share2 } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { Button, ButtonLink } from "@/components/Button";
+import { Notice } from "@/components/Notice";
+import { dayDate, formatDateRange, loadPlan, splitActivity, type PlanDay, type StoredPlan } from "@/lib/plan";
 
-interface TravelPlan {
-  summary: string;
-  itinerary: Array<{
-    day: number;
-    title?: string;
-    theme?: string;
-    activities: string[];
-    highlights?: string[];
-    cultural_insight?: string;
-    local_secrets?: string;
-    travel_tips?: string;
-    verification_status?: string;
-  }>;
-  highlights: string[];
-  estimated_budget: string;
-  cultural_insights: string;
-  local_recommendations: string;
-  travel_tips: string;
-  ai_provider: string;
-  from_city: string;
-  destination: string;
-  total_days: number;
-  data_status?: string;
-  verified?: boolean;
-  retrieved_at?: string | null;
-  sources?: Array<{ title: string; url: string; snippet?: string; retrieved_at?: string; published_at?: string | null; verified?: boolean; source_type?: string }>;
-  claim_provenance?: { status?: string; scope?: string; source_attribution?: string; sources_are_primary?: boolean };
-  data_notice?: string;
+function travelersLabel(n?: number | null) {
+  if (!n) return null;
+  return n === 1 ? "1 traveler" : `${n} travelers`;
 }
 
-function ResultsPageContent() {
-  const [travelPlan, setTravelPlan] = useState<TravelPlan | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
-  const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const fetchTravelPlan = async () => {
-      try {
-        const planId = searchParams.get('id');
-        
-        if (!planId) {
-          setError("No travel plan found. Please start planning your journey.");
-          setLoading(false);
-          return;
-        }
-
-        const storedPlan = localStorage.getItem('travelPlanData');
-        
-        if (storedPlan) {
-          try {
-            const parsedPlan = JSON.parse(storedPlan);
-            setTravelPlan(parsedPlan);
-            setLoading(false);
-            return;
-          } catch (parseError) {
-            console.error('Failed to parse stored plan:', parseError);
-          }
-        }
-
-        setError("No travel plan found. Please start planning your journey.");
-        setLoading(false);
-      } catch {
-        setError("Failed to load your travel plan. Please try again.");
-        setLoading(false);
-      }
-    };
-
-    fetchTravelPlan();
-  }, [searchParams]);
-
-  async function shareItinerary() {
-    if (!travelPlan) return;
-    const dayDetails = travelPlan.itinerary.map((day) => {
-      const activities = day.activities.slice(0, 3).map((activity) => `- ${activity}`).join("\n");
-      return `Day ${day.day}: ${day.theme || day.title || "Travel plan"}\n${activities}`;
-    }).join("\n\n");
-    const sourceLinks = (travelPlan.sources || [])
-      .slice(0, 3)
-      .map((source) => `${source.title}: ${source.url}`)
-      .join("\n");
-    const shareText = [
-      `${travelPlan.from_city} to ${travelPlan.destination}, ${travelPlan.total_days} days`,
-      travelPlan.summary,
-      dayDetails,
-      travelPlan.data_notice || "AI-generated travel suggestions. Verify details before travel.",
-      sourceLinks ? `Search references (unverified):\n${sourceLinks}` : "",
-    ].filter(Boolean).join("\n\n");
-    const title = `NomadsAI: ${travelPlan.destination}`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, text: shareText });
-        return;
-      } catch (shareError) {
-        if (shareError instanceof DOMException && shareError.name === "AbortError") return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(shareText);
-      setShareStatus("Itinerary copied to clipboard.");
-    } catch {
-      setShareStatus("Sharing is unavailable in this browser.");
-    }
+function planAsText(stored: StoredPlan) {
+  const { plan } = stored;
+  const lines = [
+    `${plan.destination}: ${plan.total_days}-day plan from NomadsAI`,
+    formatDateRange(plan.departure_date, plan.return_date) ?? "",
+    "",
+    plan.summary,
+    "",
+  ];
+  for (const day of plan.itinerary) {
+    lines.push(`Day ${day.day}${day.title ? `: ${day.title}` : ""}`);
+    day.activities.forEach((a) => lines.push(`- ${a}`));
+    lines.push("");
   }
-
-  const parseActivity = (activity: string) => {
-    // Parse "9:00 AM - The Tower of London..." format
-    const match = activity.match(/^(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*-\s*(.+)/i);
-    if (match) {
-      return {
-        time: match[1].trim(),
-        content: match[2].trim()
-      };
-    }
-    
-    // Fallback: just return the whole thing
-    return {
-      time: null,
-      content: activity
-    };
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-teal-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="relative">
-            <div className="animate-spin rounded-full h-32 w-32 border-t-4 border-b-4 border-blue-600 mx-auto mb-6"></div>
-            <Sparkles className="w-8 h-8 text-blue-600 absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2" />
-          </div>
-          <h2 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Crafting Your Journey</h2>
-          <p className="text-slate-600 dark:text-slate-300">Creating your perfect travel experience...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !travelPlan) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-teal-50 flex items-center justify-center p-4">
-        <div className="text-center max-w-md">
-          <div className="w-20 h-20 bg-gradient-to-br from-blue-100 to-teal-100 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-            <Plane className="w-10 h-10 text-blue-600" />
-          </div>
-          <h2 className="text-3xl font-bold text-slate-900 mb-3">Ready for Adventure?</h2>
-          <p className="text-slate-600 mb-8">{error || "Start planning your perfect journey"}</p>
-          <Link href="/">
-            <Button size="lg" className="bg-gradient-to-r from-blue-600 to-teal-500 hover:from-blue-700 hover:to-teal-600">
-              <Sparkles className="w-5 h-5 mr-2" />
-              Start Planning
-            </Button>
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
-      {/* Luxury Header */}
-      <div className="bg-gradient-to-r from-blue-600 via-blue-700 to-teal-600 text-white relative overflow-hidden">
-        <div className="absolute inset-0 bg-black/10"></div>
-        <div className="absolute inset-0" style={{
-          backgroundImage: 'radial-gradient(circle at 20% 50%, rgba(255,255,255,0.1) 0%, transparent 50%)',
-        }}></div>
-        
-        <div className="container mx-auto px-4 py-8 relative">
-          <div className="flex items-center justify-between mb-8">
-            <Link href="/" className="flex items-center gap-2 hover:gap-3 transition-all duration-300 bg-white/10 hover:bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full">
-              <ArrowLeft className="w-4 h-4" />
-              <span className="text-sm font-medium">Back</span>
-            </Link>
-            <div className="flex gap-3 print:hidden">
-              <Button onClick={() => window.print()} variant="outline" size="sm" className="border-white/30 bg-white/10 backdrop-blur-sm text-white hover:bg-white hover:text-blue-600 transition-all">
-                <Download className="w-4 h-4 mr-2" />
-                Print / Save PDF
-              </Button>
-              <Button onClick={shareItinerary} variant="outline" size="sm" className="border-white/30 bg-white/10 backdrop-blur-sm text-white hover:bg-white hover:text-blue-600 transition-all">
-                <Share2 className="w-4 h-4 mr-2" />
-                Share
-              </Button>
-            </div>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8 }}
-            className="text-center max-w-4xl mx-auto"
-          >
-            <div className="inline-flex items-center gap-3 bg-white/10 backdrop-blur-md px-6 py-3 rounded-full mb-6">
-              <Globe className="w-5 h-5" />
-              <span className="text-sm font-medium">{travelPlan.from_city}</span>
-              <div className="w-8 h-px bg-white/50"></div>
-              <Plane className="w-5 h-5" />
-              <div className="w-8 h-px bg-white/50"></div>
-              <span className="text-sm font-medium">{travelPlan.destination}</span>
-            </div>
-            
-            <h1 className="text-4xl md:text-5xl font-bold mb-4 leading-tight">{travelPlan.summary}</h1>
-            
-            <div className="flex items-center justify-center gap-6 text-white/90">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5" />
-                <span className="text-sm">{travelPlan.total_days} Days</span>
-              </div>
-              <div className="w-1 h-1 bg-white/50 rounded-full"></div>
-              <div className="flex items-center gap-2">
-                <DollarSign className="w-5 h-5" />
-                <span className="text-sm capitalize">{travelPlan.estimated_budget}</span>
-              </div>
-              <div className="w-1 h-1 bg-white/50 rounded-full"></div>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5" />
-                <span className="text-sm">AI-generated, verify details</span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </div>
-
-      <div className="container mx-auto px-4 py-12">
-        {shareStatus && <p className="mb-4 text-sm text-slate-600 print:hidden" role="status">{shareStatus}</p>}
-        <section className="mb-8 rounded-2xl border border-amber-300/60 bg-amber-50 p-5 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100" aria-label="Travel information verification">
-          <h2 className="font-semibold">Verify travel details before relying on them</h2>
-          <p className="mt-2 text-sm leading-relaxed">
-            {travelPlan.data_notice || "AI-generated planning suggestions are unverified. Check official sources for venue, price, opening-hour, schedule, and availability details."}
-          </p>
-          {travelPlan.sources && travelPlan.sources.length > 0 && (
-            <div className="mt-4">
-              <p className="text-sm font-semibold">Search references, not verified endorsements</p>
-              <ul className="mt-2 space-y-2">
-                {travelPlan.sources.map((source, index) => (
-                  <li key={source.url + index} className="text-sm">
-                    <a href={source.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{source.title}</a>
-                    {source.snippet && <p className="mt-1 text-xs opacity-80">{source.snippet}</p>}
-                  </li>
-                ))}
-              </ul>
-              {travelPlan.retrieved_at && <p className="mt-3 text-xs opacity-70">Search retrieved: {new Date(travelPlan.retrieved_at).toLocaleString()}</p>}
-            </div>
-          )}
-        </section>
-        <div className="grid lg:grid-cols-4 gap-8">
-          {/* Main Itinerary - Takes 3 columns */}
-          <div className="lg:col-span-3 space-y-6">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-3xl font-bold text-slate-900 dark:text-white">Your Itinerary</h2>
-              <p className="text-slate-600 dark:text-slate-400">Powered by {travelPlan.ai_provider}</p>
-            </div>
-            
-            {travelPlan.itinerary.map((day, index) => (
-              <motion.div
-                key={day.day}
-                initial={{ opacity: 0, y: 30 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-              >
-                <Card className="border-0 shadow-xl bg-white dark:bg-slate-800 overflow-hidden hover:shadow-2xl transition-shadow duration-300">
-                  <div className="bg-gradient-to-r from-blue-600 to-teal-500 p-6">
-                    <div className="flex items-center gap-4">
-                      <div className="w-14 h-14 bg-white/20 backdrop-blur-sm rounded-2xl flex items-center justify-center text-white font-bold text-xl border-2 border-white/30">
-                        {day.day}
-                      </div>
-                      <div className="text-white">
-                        <h3 className="text-2xl font-bold">Day {day.day}</h3>
-                        <p className="text-blue-100">{day.title || day.theme || `Exploring ${travelPlan.destination}`}</p>
-                        <p className="mt-1 text-xs text-white/80">AI-generated suggestions, unverified</p>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <CardContent className="p-6">
-                    <div className="space-y-4">
-                      {day.activities && day.activities.length > 0 ? (
-                        day.activities.map((activity, actIndex) => {
-                          const { time, content } = parseActivity(activity);
-                          
-                          return (
-                            <div key={actIndex} className="group">
-                              <div className="flex gap-4 p-5 bg-gradient-to-r from-slate-50 to-blue-50/50 dark:from-slate-700 dark:to-slate-700/50 rounded-2xl hover:shadow-md transition-all duration-300 border border-slate-100 dark:border-slate-600">
-                                {time && (
-                                  <div className="flex-shrink-0">
-                                    <div className="bg-blue-600 text-white px-4 py-2 rounded-xl font-semibold text-sm whitespace-nowrap shadow-sm">
-                                      {time}
-                                    </div>
-                                  </div>
-                                )}
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-slate-800 dark:text-slate-100 leading-relaxed text-base">
-                                    {content}
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })
-                      ) : (
-                        <div className="text-center py-12 text-slate-400">
-                          <Clock className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                          <p>Free day to explore at your own pace</p>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-          </div>
-
-          {/* Sidebar - Takes 1 column */}
-          <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
-            {/* Highlights */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-            >
-              <Card className="border-0 shadow-xl bg-gradient-to-br from-yellow-50 to-orange-50 dark:from-yellow-900/20 dark:to-orange-900/20 overflow-hidden">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 text-slate-900 dark:text-white">
-                    <div className="w-10 h-10 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-xl flex items-center justify-center">
-                      <Star className="w-5 h-5 text-white" />
-                    </div>
-                    <span>Highlights</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="space-y-3">
-                    {travelPlan.highlights && travelPlan.highlights.length > 0 ? (
-                      travelPlan.highlights.map((highlight, index) => (
-                        <li key={index} className="flex items-start gap-3">
-                          <div className="w-6 h-6 bg-gradient-to-br from-yellow-400 to-orange-500 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <Star className="w-3 h-3 text-white fill-current" />
-                          </div>
-                          <span className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">{highlight}</span>
-                        </li>
-                      ))
-                    ) : (
-                      <li className="text-center py-4 text-slate-500">
-                        <p className="text-sm">Discover as you go!</p>
-                      </li>
-                    )}
-                  </ul>
-                </CardContent>
-              </Card>
-            </motion.div>
-
-            {/* Cultural Insights */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-            >
-              <Card className="border-0 shadow-xl bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 text-slate-900 dark:text-white">
-                    <div className="w-10 h-10 bg-gradient-to-br from-purple-400 to-pink-500 rounded-xl flex items-center justify-center">
-                      <Lightbulb className="w-5 h-5 text-white" />
-                    </div>
-                    <span>Insights</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                    {travelPlan.cultural_insights}
-                  </p>
-                </CardContent>
-              </Card>
-            </motion.div>
-
-            {/* Local Secrets */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.4 }}
-            >
-              <Card className="border-0 shadow-xl bg-gradient-to-br from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 text-slate-900 dark:text-white">
-                    <div className="w-10 h-10 bg-gradient-to-br from-red-400 to-rose-500 rounded-xl flex items-center justify-center">
-                      <Heart className="w-5 h-5 text-white" />
-                    </div>
-                    <span>Local Secrets</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                    {travelPlan.local_recommendations}
-                  </p>
-                </CardContent>
-              </Card>
-            </motion.div>
-
-            {/* Travel Tips */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.6, delay: 0.5 }}
-            >
-              <Card className="border-0 shadow-xl bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 text-slate-900 dark:text-white">
-                    <div className="w-10 h-10 bg-gradient-to-br from-green-400 to-emerald-500 rounded-xl flex items-center justify-center">
-                      <MapPin className="w-5 h-5 text-white" />
-                    </div>
-                    <span>Travel Tips</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                    {travelPlan.travel_tips}
-                  </p>
-                </CardContent>
-              </Card>
-            </motion.div>
-          </div>
-        </div>
-
-        {/* CTA Footer */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.6 }}
-          className="mt-16"
-        >
-          <Card className="border-0 shadow-2xl bg-gradient-to-r from-blue-600 via-blue-700 to-teal-600 text-white overflow-hidden relative">
-            <div className="absolute inset-0 bg-black/5"></div>
-            <CardContent className="py-12 px-8 relative">
-              <div className="text-center max-w-3xl mx-auto">
-                <Sparkles className="w-12 h-12 mx-auto mb-4" />
-                <h3 className="text-3xl font-bold mb-3">Your Journey Awaits</h3>
-                <p className="text-blue-100 mb-8 text-lg">
-                  Ready to turn this plan into unforgettable memories?
-                </p>
-                <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                  <Button onClick={() => window.print()} size="lg" className="bg-white text-blue-600 hover:bg-blue-50 shadow-lg print:hidden">
-                    <Download className="w-5 h-5 mr-2" />
-                    Print / Save PDF
-                  </Button>
-                  <Button onClick={shareItinerary} size="lg" variant="outline" className="border-2 border-white/50 bg-white/10 backdrop-blur-sm text-white hover:bg-white hover:text-blue-600 print:hidden">
-                    <Share2 className="w-5 h-5 mr-2" />
-                    Share with Friends
-                  </Button>
-                  <Link href="/">
-                    <Button size="lg" variant="outline" className="border-2 border-white/50 bg-white/10 backdrop-blur-sm text-white hover:bg-white hover:text-blue-600">
-                      <Plane className="w-5 h-5 mr-2" />
-                      Plan Another Trip
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
-      </div>
-    </div>
-  );
+  lines.push(`Budget estimate: ${plan.estimated_budget}`);
+  lines.push("Written by Google Gemini. Check prices, hours and bookings with the provider.");
+  return lines.filter((l, i, all) => !(l === "" && all[i - 1] === "")).join("\n");
 }
 
 export default function ResultsPage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-teal-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-t-4 border-b-4 border-blue-600 mx-auto mb-6"></div>
-          <h2 className="text-2xl font-semibold">Loading your journey...</h2>
+  const [stored, setStored] = useState<StoredPlan | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    // localStorage is only available after mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStored(loadPlan());
+    setLoaded(true);
+  }, []);
+
+  async function share() {
+    if (!stored) return;
+    const text = planAsText(stored);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${stored.plan.destination} trip plan`, text });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Plan copied to the clipboard.");
+    } catch {
+      setStatus("Copying is blocked in this browser. Use Print to save a PDF instead.");
+    }
+  }
+
+  if (!loaded) {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6" aria-busy="true">
+          <div className="h-10 w-2/3 animate-pulse rounded-field bg-line-soft" />
+          <div className="mt-4 h-5 w-1/3 animate-pulse rounded-field bg-line-soft" />
         </div>
+      </AppShell>
+    );
+  }
+
+  if (!stored) {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-2xl px-4 py-20 sm:px-6">
+          <h1 className="text-display-lg font-bold">No plan on this device yet</h1>
+          <p className="mt-4 text-lg text-muted">
+            Plans are kept in this browser after you create them. Describe a trip to make your first one.
+          </p>
+          <ButtonLink href="/" size="lg" className="mt-8">
+            Plan a trip
+          </ButtonLink>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const { plan, brief } = stored;
+  const dates = formatDateRange(plan.departure_date, plan.return_date);
+  const facts = [dates, `${plan.total_days} ${plan.total_days === 1 ? "day" : "days"}`, travelersLabel(plan.travelers)].filter(
+    Boolean,
+  ) as string[];
+  const showOrigin = plan.from_city && plan.from_city !== "Not specified";
+  const sources = (plan.sources ?? []).filter((s) => /^https?:\/\//.test(s.url));
+
+  return (
+    <AppShell>
+      {/* Trip header */}
+      <header className="bg-ink text-paper">
+        <div className="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 md:pb-14 md:pt-12">
+          {showOrigin && (
+            <p className="flex items-center gap-2 text-sm font-medium text-paper/70">
+              <span>From {plan.from_city}</span>
+              <span aria-hidden className="h-px w-8 border-t border-dashed border-signal" />
+            </p>
+          )}
+          <h1 className="mt-2 text-display-xl font-bold text-paper">{plan.destination}</h1>
+          <ul className="mt-4 flex flex-wrap gap-2" aria-label="Trip details">
+            {facts.map((fact) => (
+              <li key={fact} className="rounded-full border border-paper/25 px-3 py-1 text-sm font-medium">
+                {fact}
+              </li>
+            ))}
+            {plan.budget_tier && (
+              <li className="rounded-full border border-paper/25 px-3 py-1 text-sm font-medium">
+                {plan.budget_tier.charAt(0).toUpperCase() + plan.budget_tier.slice(1)} budget
+              </li>
+            )}
+          </ul>
+          <p className="mt-6 max-w-3xl text-lg leading-relaxed text-paper/85">{plan.summary}</p>
+
+          <div className="no-print on-ink mt-8 flex flex-wrap gap-2">
+            <Button variant="primary" onClick={share}>
+              {typeof navigator !== "undefined" && "share" in navigator ? (
+                <Share2 className="h-4 w-4" aria-hidden />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden />
+              )}
+              Share plan
+            </Button>
+            <Button variant="outline" className="border-paper/30 bg-transparent text-paper hover:bg-paper/10 hover:border-paper" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" aria-hidden />
+              Print or save PDF
+            </Button>
+            <ButtonLink
+              href={`/chat?destination=${encodeURIComponent(plan.destination)}`}
+              variant="outline"
+              className="border-paper/30 bg-transparent text-paper hover:bg-paper/10 hover:border-paper"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden />
+              Ask about this trip
+            </ButtonLink>
+          </div>
+          <div aria-live="polite" className="mt-3 text-sm text-signal">
+            {status}
+          </div>
+        </div>
+      </header>
+
+      {/* Day jump bar */}
+      {plan.itinerary.length > 1 && (
+        <nav aria-label="Jump to day" className="no-print sticky top-16 z-30 border-b border-line-soft bg-chart/95 backdrop-blur-md">
+          <ul className="mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6">
+            {plan.itinerary.map((day) => (
+              <li key={day.day}>
+                <a
+                  href={`#day-${day.day}`}
+                  className="block whitespace-nowrap rounded-full border border-line bg-paper px-3 py-1 text-sm font-semibold hover:border-ink"
+                >
+                  Day {day.day}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-14">
+        <section aria-labelledby="days-heading">
+          <h2 id="days-heading" className="sr-only">
+            Day by day
+          </h2>
+          <ol className="relative">
+            {plan.itinerary.map((day, i) => (
+              <DayStop
+                key={day.day}
+                day={day}
+                date={dayDate(plan.departure_date, day.day)}
+                last={i === plan.itinerary.length - 1}
+              />
+            ))}
+          </ol>
+        </section>
+
+        <aside className="space-y-6 lg:sticky lg:top-32 lg:self-start" aria-label="Trip notes">
+          {plan.highlights.length > 0 && (
+            <AsideBlock title="Highlights">
+              <ul className="space-y-2">
+                {plan.highlights.map((h) => (
+                  <li key={h} className="flex gap-2.5">
+                    <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-signal-deep" />
+                    <span>{h}</span>
+                  </li>
+                ))}
+              </ul>
+            </AsideBlock>
+          )}
+          <AsideBlock title="Budget estimate">
+            <p>{plan.estimated_budget}</p>
+            <p className="mt-2 text-xs text-muted">A rough AI estimate, not a quote.</p>
+          </AsideBlock>
+          {plan.cultural_insights && <AsideBlock title="Local customs">{plan.cultural_insights}</AsideBlock>}
+          {plan.local_recommendations && <AsideBlock title="Local picks">{plan.local_recommendations}</AsideBlock>}
+          {plan.travel_tips && <AsideBlock title="Practical tips">{plan.travel_tips}</AsideBlock>}
+
+          {sources.length > 0 && (
+            <AsideBlock title="Web references">
+              <ul className="space-y-2">
+                {sources.slice(0, 6).map((s) => (
+                  <li key={s.url}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="link break-words">
+                      {s.title || new URL(s.url).hostname}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Search results Gemini read while planning. Not checked by NomadsAI.</p>
+            </AsideBlock>
+          )}
+
+          <Notice>
+            {plan.data_notice ||
+              "Written by Google Gemini. Prices, opening hours and availability can be wrong or out of date. Confirm with the provider before you book."}
+          </Notice>
+
+          {brief && (
+            <details className="rounded-field border border-line-soft bg-paper px-4 py-3 text-sm">
+              <summary className="cursor-pointer font-semibold">Your brief</summary>
+              <p className="mt-2 whitespace-pre-wrap text-muted">{brief}</p>
+            </details>
+          )}
+
+          <ButtonLink href="/" variant="outline" className="no-print w-full">
+            Plan another trip
+          </ButtonLink>
+        </aside>
       </div>
-    }>
-      <ResultsPageContent />
-    </Suspense>
+    </AppShell>
+  );
+}
+
+function AsideBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-line pt-4 text-[0.95rem] leading-relaxed">
+      <h3 className="mb-2 font-display text-lg font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function DayStop({ day, date, last }: { day: PlanDay; date: string | null; last: boolean }) {
+  const tips = [
+    day.local_secrets && { label: "Local tip", text: day.local_secrets },
+    day.cultural_insight && { label: "Good to know", text: day.cultural_insight },
+    day.travel_tips && { label: "Getting around", text: day.travel_tips },
+  ].filter(Boolean) as { label: string; text: string }[];
+
+  return (
+    <li id={`day-${day.day}`} className="relative scroll-mt-32 pb-12 pl-14 last:pb-0 sm:pl-20">
+      {/* Route line and stop marker */}
+      {!last && (
+        <span aria-hidden className="absolute bottom-0 left-[1.2rem] top-12 border-l-2 border-dashed border-line sm:left-[1.7rem]" />
+      )}
+      <span
+        aria-hidden
+        className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold sm:h-14 sm:w-14 sm:text-2xl"
+      >
+        {day.day}
+      </span>
+
+      <div className="pt-1 sm:pt-2">
+        <p className="text-sm font-semibold text-muted">{date ? `Day ${day.day}, ${date}` : `Day ${day.day}`}</p>
+        <h3 className="mt-0.5 font-display text-2xl font-bold leading-tight sm:text-[1.75rem]">
+          {day.title || day.theme || `Day ${day.day}`}
+        </h3>
+        {day.title && day.theme && day.theme !== day.title && <p className="mt-1 text-muted">{day.theme}</p>}
+
+        <ul className="mt-5 divide-y divide-line-soft rounded-panel border border-line-soft bg-paper">
+          {day.activities.map((activity, i) => {
+            const { when, text } = splitActivity(activity);
+            return (
+              <li key={i} className="grid gap-1 px-4 py-3.5 sm:grid-cols-[7.5rem_1fr] sm:gap-4 sm:px-5">
+                <span className="text-sm font-semibold text-ink/70">{when ?? ""}</span>
+                <span className="leading-relaxed">{text}</span>
+              </li>
+            );
+          })}
+        </ul>
+
+        {day.highlights && day.highlights.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Day ${day.day} highlights`}>
+            {day.highlights.map((h) => (
+              <li key={h} className="rounded-full bg-signal-wash px-3 py-1 text-sm font-medium">
+                {h}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {tips.length > 0 && (
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            {tips.map((tip) => (
+              <div key={tip.label} className="rounded-field bg-ink/[0.04] px-4 py-3 text-sm leading-relaxed">
+                <dt className="font-semibold">{tip.label}</dt>
+                <dd className="mt-0.5 text-ink/80">{tip.text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </li>
   );
 }

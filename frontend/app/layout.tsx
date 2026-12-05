@@ -1,34 +1,34 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NomadsAI - AI-Powered Travel Intelligence",
-  description: "Travel planning and destination research powered by Google Gemini.",
-  keywords: ["AI travel", "travel planning", "business travel", "Google Gemini", "travel intelligence"],
-  authors: [{ name: "NomadsAI Team" }],
+  title: {
+    default: "NomadsAI: describe a trip, get a day-by-day plan",
+    template: "%s | NomadsAI",
+  },
+  description:
+    "Write your trip in your own words. NomadsAI uses Google Gemini to turn it into a day-by-day itinerary you can check, share and refine.",
+  applicationName: "NomadsAI",
   openGraph: {
-    title: "NomadsAI - AI-Powered Travel Intelligence",
-    description: "Travel planning powered by Google Gemini",
+    title: "NomadsAI",
+    description: "Describe a trip in your own words and get a day-by-day plan written by Google Gemini.",
     type: "website",
     locale: "en_US",
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "NomadsAI - AI-Powered Travel Intelligence",
-    description: "Travel planning and destination research powered by Google Gemini.",
-  },
+  twitter: { card: "summary", title: "NomadsAI" },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  themeColor: "#EEF3F6",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-background font-sans antialiased">
-        {children}
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }
