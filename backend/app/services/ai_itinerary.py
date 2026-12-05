@@ -102,6 +102,30 @@ BRIEF_SCHEMA: dict[str, Any] = {
 }
 
 
+STALE_SOURCE_AGE = timedelta(days=365)
+
+
+def _parse_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _freshness_status(published_at: Any, retrieved_at: str) -> str:
+    """Label a reference by publication date. None of these labels means verified."""
+    published = _parse_timestamp(published_at)
+    retrieved = _parse_timestamp(retrieved_at)
+    if published is None or retrieved is None or published > retrieved:
+        return "unverified"
+    if retrieved - published > STALE_SOURCE_AGE:
+        return "stale"
+    return "recent_unverified"
+
+
 def _normalise_search_sources(search_results: list[dict], retrieved_at: str) -> list[dict[str, Any]]:
     """Keep safe HTTPS references and preserve explicit, non-authoritative provenance."""
     sources: list[dict[str, Any]] = []
@@ -129,7 +153,7 @@ def _normalise_search_sources(search_results: list[dict], retrieved_at: str) -> 
             "verified": False,
             "retrieved_at": retrieved_at,
             "published_at": published_at if isinstance(published_at, str) and published_at.strip() else None,
-            "freshness_status": "unverified",
+            "freshness_status": _freshness_status(published_at, retrieved_at),
         })
     return sources
 
