@@ -4,6 +4,7 @@ export type PlanSource = {
   snippet?: string;
   retrieved_at?: string;
   published_at?: string | null;
+  freshness_status?: "unverified" | "recent_unverified" | "stale";
   verified?: boolean;
 };
 

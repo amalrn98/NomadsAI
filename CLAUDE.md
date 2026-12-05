@@ -71,12 +71,12 @@ Frontend: from frontend/, run npm ci, npm run lint, npm run build.
 CI includes backend tests, Python and npm audits, frontend build, CodeQL, and Gitleaks. Check actual GitHub Actions results. Never assume a check passed because it exists in YAML.
 
 ## Known open engineering work
-This list was current as of 2026-11-23. Re-check GitHub before acting.
+This list was current as of 2026-12-05. Re-check GitHub before acting.
 - #13: live cross-account verification and account deletion/retention documentation remain after Auth/RLS implementation.
 - #16: Redis shared limits are supported, but missing Redis currently falls back to process-local memory. Production fail-closed behavior and tests remain.
-- #17: safe production smoke tests for Gemini and chat streaming remain. /healthz alone is insufficient.
-- #18: initial travel-source provenance and fixture labeling work was merged. Re-check issue status.
-- #19: CodeQL, Gitleaks, pip-audit, and npm audit workflows exist. Verify repository-level secret scanning and push protection separately.
+- #17: smoke workflow, /readyz and rollback guide exist. Remaining: the owner sets SMOKE_TEST_TOKEN (Render), PRODUCTION_SMOKE_TOKEN (GitHub secret) and the two PRODUCTION_* repository variables, then runs the workflow once against production.
+- #18: fixtures removed; references carry retrieval timestamps and a freshness_status. An authoritative venue/price provider is out of the free-tier budget and is documented as a limitation in SECURITY.md.
+- #19: scans, SHA-pinned actions, triage policy and a main ruleset (build + CodeQL required) are in place; secret scanning and push protection are enabled. Remaining: enable the Dependency graph and set DEPENDENCY_GRAPH_ENABLED=true.
 - #20: digest now requires sign-in and sends only to the account email. Remaining: per-user quotas/idempotency, opt-in preferences, and verifying the email provider.
 This is not necessarily the complete or current backlog. Query GitHub issues and PRs at the start of a task.
 

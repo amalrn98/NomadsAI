@@ -113,7 +113,7 @@ export default function ResultsPage() {
   const showOrigin = plan.from_city && plan.from_city !== "Not specified";
   const sources = (plan.sources ?? []).flatMap((s) => {
     const href = safeHttpUrl(s.url);
-    return href ? [{ title: s.title, href }] : [];
+    return href ? [{ title: s.title, href, stale: s.freshness_status === "stale" }] : [];
   });
 
   return (
@@ -235,6 +235,7 @@ export default function ResultsPage() {
                     <a href={s.href.href} target="_blank" rel="noopener noreferrer nofollow" className="link break-words">
                       {s.title || s.href.hostname}
                     </a>
+                    {s.stale && <span className="text-xs text-muted"> (published over a year ago)</span>}
                   </li>
                 ))}
               </ul>

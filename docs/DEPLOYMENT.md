@@ -88,16 +88,16 @@ The workflow is manual only. It checks /healthz, /readyz, and /api/ai-status, th
 
 A successful deployment or /healthz response does not prove every product feature works. Issue #17 remains open until the production secrets and URL variables are configured and the manual smoke workflow passes against the live deployment.
 
-## Rollback
-For application changes, redeploy the last known-good commit from provider deployment history. For database changes, prefer a reviewed forward-fix migration unless a safe rollback was explicitly prepared. Never delete or rewrite applied migrations to roll back.
-
 ## Free-tier caveats
 Free services can sleep, impose daily/monthly quotas, limit compute, or change eligibility. A sleeping backend may have cold-start delay. A provider may block deployments after quotas are exhausted. Do not upgrade to paid plans without owner approval.
 
 
 ## Rollback
 
+Liveness and readiness answer different questions. `/healthz` returns 200 when the process is running. `/readyz` returns 200 only when required configuration is present, and 503 otherwise. Neither proves that Gemini answers; only the smoke workflow does. Roll back when the smoke workflow or a real request fails after a deploy, not because `/healthz` passed.
+
 - **Render backend:** Open the service's Deploys page, select the last known-good successful deploy, and use the dashboard rollback action. Confirm `/healthz` and `/readyz` after rollback, then run the protected Gemini smoke workflow.
-- **Vercel frontend:** Open the project's Deployments page and promote the last known-good production deployment. Confirm the production API base and frontend origin still match the Render CORS configuration.
-- **Database migrations:** Do not assume an application rollback reverses SQL migrations. Prefer forward-only, backward-compatible migrations. If data is damaged, restore into a separate project first and validate it before planning any production recovery.
+- **Vercel frontend:** Open the project's Deployments page, open the last known-good production deployment, and choose Instant Rollback (or Promote to Production). Confirm the production API base and frontend origin still match the Render CORS configuration.
+- **Code fix instead of rollback:** When the cause is clear, revert the bad commit in a pull request. Both hosts redeploy from `main` once it merges.
+- **Database migrations:** Do not assume an application rollback reverses SQL migrations. Prefer forward-only, backward-compatible migrations, and never delete or rewrite an applied migration. If data is damaged, restore into a separate project first and validate it before planning any production recovery.
 - **Credential exposure:** Rotate the affected credential. Rolling back application code does not revoke an exposed key or token.
