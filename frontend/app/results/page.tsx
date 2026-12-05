@@ -7,6 +7,22 @@ import { Button, ButtonLink } from "@/components/Button";
 import { Notice } from "@/components/Notice";
 import { dayDate, formatDateRange, loadPlan, splitActivity, type PlanDay, type StoredPlan } from "@/lib/plan";
 
+/** Plans come from localStorage, so treat every link as untrusted and allow only http(s). */
+function safeHttpUrl(value: unknown): URL | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function dayNumber(day: PlanDay, index: number): number {
+  const n = Math.trunc(Number(day.day));
+  return Number.isFinite(n) && n > 0 ? n : index + 1;
+}
+
 function travelersLabel(n?: number | null) {
   if (!n) return null;
   return n === 1 ? "1 traveler" : `${n} travelers`;
@@ -95,7 +111,10 @@ export default function ResultsPage() {
     Boolean,
   ) as string[];
   const showOrigin = plan.from_city && plan.from_city !== "Not specified";
-  const sources = (plan.sources ?? []).filter((s) => /^https?:\/\//.test(s.url));
+  const sources = (plan.sources ?? []).flatMap((s) => {
+    const href = safeHttpUrl(s.url);
+    return href ? [{ title: s.title, href }] : [];
+  });
 
   return (
     <AppShell>
@@ -155,13 +174,13 @@ export default function ResultsPage() {
       {plan.itinerary.length > 1 && (
         <nav aria-label="Jump to day" className="no-print sticky top-16 z-30 border-b border-line-soft bg-chart/95 backdrop-blur-md">
           <ul className="mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6">
-            {plan.itinerary.map((day) => (
-              <li key={day.day}>
+            {plan.itinerary.map((day, i) => (
+              <li key={i}>
                 <a
-                  href={`#day-${day.day}`}
+                  href={`#day-${dayNumber(day, i)}`}
                   className="block whitespace-nowrap rounded-full border border-line bg-paper px-3 py-1 text-sm font-semibold hover:border-ink"
                 >
-                  Day {day.day}
+                  Day {dayNumber(day, i)}
                 </a>
               </li>
             ))}
@@ -177,9 +196,10 @@ export default function ResultsPage() {
           <ol className="relative">
             {plan.itinerary.map((day, i) => (
               <DayStop
-                key={day.day}
+                key={i}
                 day={day}
-                date={dayDate(plan.departure_date, day.day)}
+                n={dayNumber(day, i)}
+                date={dayDate(plan.departure_date, dayNumber(day, i))}
                 last={i === plan.itinerary.length - 1}
               />
             ))}
@@ -211,9 +231,9 @@ export default function ResultsPage() {
             <AsideBlock title="Web references">
               <ul className="space-y-2">
                 {sources.slice(0, 6).map((s) => (
-                  <li key={s.url}>
-                    <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="link break-words">
-                      {s.title || new URL(s.url).hostname}
+                  <li key={s.href.href}>
+                    <a href={s.href.href} target="_blank" rel="noopener noreferrer nofollow" className="link break-words">
+                      {s.title || s.href.hostname}
                     </a>
                   </li>
                 ))}
@@ -252,7 +272,7 @@ function AsideBlock({ title, children }: { title: string; children: React.ReactN
   );
 }
 
-function DayStop({ day, date, last }: { day: PlanDay; date: string | null; last: boolean }) {
+function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string | null; last: boolean }) {
   const tips = [
     day.local_secrets && { label: "Local tip", text: day.local_secrets },
     day.cultural_insight && { label: "Good to know", text: day.cultural_insight },
@@ -260,7 +280,7 @@ function DayStop({ day, date, last }: { day: PlanDay; date: string | null; last:
   ].filter(Boolean) as { label: string; text: string }[];
 
   return (
-    <li id={`day-${day.day}`} className="relative scroll-mt-32 pb-12 pl-14 last:pb-0 sm:pl-20">
+    <li id={`day-${n}`} className="relative scroll-mt-32 pb-12 pl-14 last:pb-0 sm:pl-20">
       {/* Route line and stop marker */}
       {!last && (
         <span aria-hidden className="absolute bottom-0 left-[1.2rem] top-12 border-l-2 border-dashed border-line sm:left-[1.7rem]" />
@@ -269,13 +289,13 @@ function DayStop({ day, date, last }: { day: PlanDay; date: string | null; last:
         aria-hidden
         className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold sm:h-14 sm:w-14 sm:text-2xl"
       >
-        {day.day}
+        {n}
       </span>
 
       <div className="pt-1 sm:pt-2">
-        <p className="text-sm font-semibold text-muted">{date ? `Day ${day.day}, ${date}` : `Day ${day.day}`}</p>
+        <p className="text-sm font-semibold text-muted">{date ? `Day ${n}, ${date}` : `Day ${n}`}</p>
         <h3 className="mt-0.5 font-display text-2xl font-bold leading-tight sm:text-[1.75rem]">
-          {day.title || day.theme || `Day ${day.day}`}
+          {day.title || day.theme || `Day ${n}`}
         </h3>
         {day.title && day.theme && day.theme !== day.title && <p className="mt-1 text-muted">{day.theme}</p>}
 
@@ -292,7 +312,7 @@ function DayStop({ day, date, last }: { day: PlanDay; date: string | null; last:
         </ul>
 
         {day.highlights && day.highlights.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Day ${day.day} highlights`}>
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Day ${n} highlights`}>
             {day.highlights.map((h) => (
               <li key={h} className="rounded-full bg-signal-wash px-3 py-1 text-sm font-medium">
                 {h}
