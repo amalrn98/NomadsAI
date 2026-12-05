@@ -55,7 +55,7 @@ Run npm ci, npm run lint, and npm run build from frontend/. Use Node.js 22+. Fix
 Run python -m pytest -q from backend/. Isolate the failing test while debugging, then rerun the full suite. Do not delete or weaken tests to make CI green. Mock external services using established test patterns.
 
 ## Travel data looks inaccurate
-Static event, flight, and hotel fixtures are demonstrations. Search results are not verified availability or pricing. Check source provenance and timestamps.
+Plans and chat answers are written by Gemini and can be wrong or out of date. Web search references are not verified availability or pricing. Check source provenance and timestamps. If plans fail with 502, check Render logs for the Gemini finishReason and token counts that the provider now logs at WARNING level.
 
 ## Production deployment did not update
 - Confirm intended commit is on main.

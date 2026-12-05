@@ -34,7 +34,8 @@ Maintain NomadsAI, an AI-assisted travel planning application. Prefer small, rev
 - Identity and database: Supabase Auth and PostgreSQL. public.travel_memories uses RLS scoped to auth.uid().
 - AI: Google Gemini, called server-side. The API key must never reach the browser.
 - Rate limiting: SlowAPI uses Redis when RATE_LIMIT_STORAGE_URI or REDIS_URL is configured. In production the app fails closed at startup without Redis unless ALLOW_IN_MEMORY_RATE_LIMIT=true. Outside production it falls back to process-local memory://. Set TRUSTED_PROXY_HOPS only after verifying the real proxy chain. Issue #16 tracks remaining work (smoke-testing against real Upstash).
-- Local destination knowledge and fixtures are not authoritative live travel inventory.
+- The app is AI-only: plans come from Gemini (POST /api/plan/brief for free text, POST /api/plan/ for structured input) and chat from /api/chat/stream. There are no static travel fixtures; do not reintroduce sample inventory. Gemini JSON calls use structured output plus thinkingLevel low; keep maxOutputTokens large enough for thinking tokens.
+- Frontend design system: tokens in frontend/tailwind.config.js (ink, chart, paper, signal), self-hosted Bricolage Grotesque and Public Sans, shared components in frontend/components/. Reuse them instead of adding a UI kit.
 - Render free instances may sleep and local filesystem state is ephemeral. Never store durable user data on Render filesystem.
 
 ## Hard constraints
@@ -43,8 +44,8 @@ The infrastructure budget is ₹0/month, free-tier-only. Do not add paid service
 ## Non-negotiable engineering rules
 1. Never commit secrets. Do not request credentials in chat, issues, PRs, logs, or source. Use provider secret managers. Never expose Gemini, SMTP, Redis, or Supabase secret/service-role credentials in NEXT_PUBLIC_ variables.
 2. Preserve user isolation. Never trust a user ID supplied by the browser. Validate the Supabase access token and derive the user ID from the validated identity. Keep RLS enabled. Never use a service-role key as a shortcut.
-3. Keep durable user data in Supabase. SQLite, local JSON fixtures, process memory, and Render filesystem are not durable user storage.
-4. Label data honestly. Static fixtures are samples, not live prices, schedules, inventory, or availability. Search snippets are unverified until checked at source.
+3. Keep durable user data in Supabase. SQLite, local JSON files, process memory, and Render filesystem are not durable user storage.
+4. Label data honestly. AI output and search snippets are unverified suggestions, not live prices, schedules, inventory, or availability.
 5. Avoid unsupported production claims. A health response is not an end-to-end readiness check. Do not call a feature production-ready unless relevant behavior is tested in its deployed context.
 6. Use PRs. Work on a descriptive branch, never push directly to main. Open a PR with rationale, scope, tests, risks, and dashboard steps.
 7. Do not close issues just to reduce backlog. Close only when acceptance criteria are met and evidence exists.

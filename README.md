@@ -150,7 +150,9 @@ Backend endpoints:
 | `/healthz` | Process liveness |
 | `/readyz` | Required production configuration check |
 | `/api/ai-status` | AI provider configuration status |
-| `/api/plan/` | Itinerary generation endpoint |
+| `/api/plan/` | Itinerary generation from structured fields |
+| `/api/plan/brief` | Itinerary generation from a free-text trip brief |
+| `/api/chat/stream` | Streaming travel Q&A |
 
 Liveness and readiness do not prove that a live Gemini generation or other upstream operation succeeds. The protected `/internal/smoke/gemini` endpoint is reserved for the production smoke workflow and is not exposed in the public OpenAPI schema.
 
