@@ -25,6 +25,11 @@ class TravelPlanResponse(BaseModel):
     from_city: str
     destination: str
     total_days: int
+    departure_date: str | None = None
+    return_date: str | None = None
+    travelers: int | None = None
+    budget_tier: str | None = None
+    interests: List[str] = PydanticField(default_factory=list)
     data_status: str = "ai_generated_unverified"
     verified: bool = False
     retrieved_at: str | None = None

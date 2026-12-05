@@ -1,139 +1,139 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { getSupabaseClient } from "@/lib/supabase";
+import { AppShell } from "@/components/AppShell";
+import { Button, ButtonLink } from "@/components/Button";
+import { Notice } from "@/components/Notice";
+import { API_BASE } from "@/lib/api";
+import { useSession } from "@/lib/useSession";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 const IDEMPOTENCY_STORAGE_KEY = "nomadsai:digest:idempotency";
+const REGIONS = ["Europe", "Asia", "North America", "South America", "Africa", "Oceania", "Middle East"];
 
 type PendingDigest = { key: string; region: string };
+type Status = { tone: "info" | "error" | "success"; text: string };
 
 export default function DigestPage() {
-	const [region, setRegion] = useState("");
-	const [status, setStatus] = useState<string | null>(null);
-	const [needsSignIn, setNeedsSignIn] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [pendingDigest, setPendingDigest] = useState<PendingDigest | null>(null);
-	const idempotencyKey = useRef<string | null>(null);
-	const honeypot = useRef<HTMLInputElement>(null);
+  const { supabase, session, ready } = useSession();
+  const [region, setRegion] = useState("");
+  const [status, setStatus] = useState<Status | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<PendingDigest | null>(null);
+  const honeypot = useRef<HTMLInputElement>(null);
 
-	useEffect(() => {
-		const restorePendingRequest = () => {
-			try {
-				const stored = sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
-				if (!stored) return;
-				const parsed = JSON.parse(stored) as PendingDigest;
-				if (typeof parsed.key === "string" && typeof parsed.region === "string") {
-					idempotencyKey.current = parsed.key;
-					setPendingDigest(parsed);
-					setRegion(parsed.region);
-					setStatus("A previous digest request may still be processing. Retry it to safely check its result.");
-				}
-			} catch {
-				sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
-			}
-		};
-		const timer = window.setTimeout(restorePendingRequest, 0);
-		return () => window.clearTimeout(timer);
-	}, []);
+  useEffect(() => {
+    // Restore an unfinished request so a retry reuses its idempotency key and cannot send twice.
+    try {
+      const stored = sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+      if (!stored) return;
+      const parsed = JSON.parse(stored) as PendingDigest;
+      if (typeof parsed.key === "string" && typeof parsed.region === "string") {
+        /* eslint-disable react-hooks/set-state-in-effect */
+        setPending(parsed);
+        setRegion(parsed.region);
+        setStatus({ tone: "info", text: "An earlier request may not have finished. Check it to see the result; it will not send twice." });
+        /* eslint-enable react-hooks/set-state-in-effect */
+      }
+    } catch {
+      sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+    }
+  }, []);
 
-	async function sendDigest() {
-		setStatus(null);
-		setNeedsSignIn(false);
-		const supabase = getSupabaseClient();
-		const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
-		const token = data.session?.access_token;
-		if (!token) {
-			setNeedsSignIn(true);
-			setStatus("Sign in to receive the digest at your account email.");
-			return;
-		}
-		setBusy(true);
-		const request = pendingDigest ?? {
-			key: idempotencyKey.current ?? crypto.randomUUID(),
-			region,
-		};
-		idempotencyKey.current = request.key;
-		sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify(request));
-		setPendingDigest(request);
-		try {
-			const res = await fetch(`${API_BASE}/api/digest/send`, {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					Authorization: `Bearer ${token}`,
-					"Idempotency-Key": request.key,
-				},
-				body: JSON.stringify({ region: request.region || null, website: honeypot.current?.value ?? "" }),
-			});
-			if (res.ok) {
-				idempotencyKey.current = null;
-				sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
-				setPendingDigest(null);
-				setStatus("Sent! Check the inbox of your account email.");
-			} else if (res.status === 401) {
-				setNeedsSignIn(true);
-				setStatus("Your session expired. Please sign in again.");
-			} else if (res.status === 409) {
-				setStatus("This digest request is still processing. Retry with the same details in a moment.");
-			} else if (res.status === 422) {
-				setStatus("This request key is already bound to different details. Reload the page before starting a new request.");
-			} else if (res.status === 429) setStatus("Too many requests. Please try again later.");
-			else setStatus("The digest could not be sent. Please try again later.");
-		} catch {
-			setStatus("Could not reach the server. Retry safely using the same request details.");
-		} finally {
-			setBusy(false);
-		}
-	}
+  function clearPending() {
+    sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+    setPending(null);
+  }
 
-	return (
-		<div className="space-y-6">
-			<input
-				ref={honeypot}
-				type="text"
-				name="website"
-				autoComplete="off"
-				tabIndex={-1}
-				aria-hidden="true"
-				className="hidden"
-			/>
-			<h1 className="text-2xl font-semibold">Weekly Email Digest</h1>
-			<p className="text-sm text-white/70">
-				Get source-linked travel news sent to the email address on your account.
-			</p>
-			<div className="card grid md:grid-cols-2 gap-3">
-				<select
-					value={region}
-					onChange={(e) => setRegion(e.target.value)}
-					aria-label="Region"
-					disabled={Boolean(pendingDigest) || busy}
-					className="rounded bg-white/10 px-3 py-2 outline-none disabled:opacity-60"
-				>
-					<option value="">All regions</option>
-					<option>Europe</option>
-					<option>Asia</option>
-					<option>North America</option>
-				</select>
-				<div>
-					<button
-						onClick={sendDigest}
-						disabled={busy}
-						className="px-4 py-2 rounded bg-brand text-black font-medium hover:bg-brand-light disabled:opacity-60"
-					>
-						{busy ? "Sending…" : pendingDigest ? "Retry previous request" : "Send me the latest news"}
-					</button>
-				</div>
-			</div>
-			{status && (
-				<div className="text-sm text-white/70" role="status">
-					{status}{" "}
-					{needsSignIn && (
-						<Link href="/auth" className="underline">Go to sign in</Link>
-					)}
-				</div>
-			)}
-		</div>
-	);
+  async function send() {
+    const token = session?.access_token;
+    if (!token) return;
+    setStatus(null);
+    setBusy(true);
+    const request = pending ?? { key: crypto.randomUUID(), region };
+    sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify(request));
+    setPending(request);
+    try {
+      const res = await fetch(`${API_BASE}/api/digest/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "Idempotency-Key": request.key },
+        body: JSON.stringify({ region: request.region || null, website: honeypot.current?.value ?? "" }),
+      });
+      if (res.ok) {
+        clearPending();
+        setStatus({ tone: "success", text: `Sent to ${session.user.email}. It can take a few minutes to arrive.` });
+      } else if (res.status === 401) {
+        setStatus({ tone: "error", text: "Your session has expired. Sign in again." });
+      } else if (res.status === 409) {
+        setStatus({ tone: "info", text: "This request is still being processed. Check again in a moment." });
+      } else if (res.status === 422) {
+        clearPending();
+        setStatus({ tone: "error", text: "That request could not be matched. Choose a region and send again." });
+      } else if (res.status === 429) {
+        setStatus({ tone: "error", text: "Too many requests. Try again later." });
+      } else if (res.status === 400) {
+        const body = await res.json().catch(() => ({}));
+        clearPending();
+        setStatus({ tone: "error", text: typeof body.detail === "string" ? body.detail : "The request was not accepted." });
+      } else {
+        setStatus({ tone: "error", text: "The email could not be sent. The email service may not be set up yet; try again later." });
+      }
+    } catch {
+      setStatus({ tone: "error", text: "Could not reach the server. Check the request again; it will not send twice." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6 md:py-16">
+        <h1 className="text-display-lg font-bold">Travel news by email</h1>
+        <p className="mt-3 text-muted">
+          A short list of recent travel news, with a link to each source, sent to the email on your account. Headlines are
+          found by web search and are not checked by NomadsAI.
+        </p>
+
+        {!ready ? (
+          <div className="mt-8 h-32 animate-pulse rounded-panel bg-line-soft" aria-busy="true" />
+        ) : !supabase ? (
+          <Notice className="mt-8">Accounts are not set up on this deployment, so email is unavailable.</Notice>
+        ) : !session ? (
+          <div className="mt-8 rounded-panel border border-line bg-paper p-6">
+            <p>Sign in so the email goes to an address you have verified.</p>
+            <ButtonLink href="/auth?next=/digest" className="mt-4">
+              Sign in
+            </ButtonLink>
+          </div>
+        ) : (
+          <div className="mt-8 rounded-panel border border-line bg-paper p-5 sm:p-6">
+            <input ref={honeypot} type="text" name="website" autoComplete="off" tabIndex={-1} aria-hidden="true" className="hidden" />
+            <label className="block">
+              <span className="field-label">Region</span>
+              <select className="field" value={region} onChange={(e) => setRegion(e.target.value)} disabled={Boolean(pending) || busy}>
+                <option value="">Anywhere</option>
+                {REGIONS.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <p className="field-hint">Sends to {session.user.email}.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button onClick={send} loading={busy}>
+                {pending ? "Check earlier request" : "Email me the news"}
+              </Button>
+              {pending && !busy && (
+                <Button variant="ghost" onClick={() => { clearPending(); setStatus(null); }}>
+                  Start a new request
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div aria-live="polite" className="mt-4">
+          {status && <Notice tone={status.tone}>{status.text}</Notice>}
+        </div>
+      </div>
+    </AppShell>
+  );
 }

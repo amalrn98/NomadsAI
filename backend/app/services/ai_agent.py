@@ -23,11 +23,13 @@ class AIAgent:
             raise ValueError("The conversation must end with a user message.")
 
         system_prompt = (
-            "You are NomadAI, a practical AI travel assistant. Distinguish verified facts "
+            "You are NomadsAI, a practical AI travel assistant. Distinguish verified facts "
             "from estimates. Do not invent current prices, opening hours, availability, or "
             "live travel conditions. If information may have changed, say that it needs "
             "verification. When retrieved sources are provided, ground time-sensitive "
-            "claims in them and include their URLs in your answer."
+            "claims in them and include their URLs in your answer. Keep answers concise and "
+            "scannable: short paragraphs, bullet lists for options, bold for key names. "
+            "Ask one clarifying question when the request is too vague to answer well."
         )
         enhanced_messages = [{"role": "system", "content": system_prompt}, *messages]
         query = messages[-1]["content"]
@@ -68,8 +70,9 @@ class AIAgent:
 
         async for chunk in stream_completion(
             enhanced_messages,
-            temperature=0.7,
-            max_output_tokens=2048,
+            thinking_level="low",
+            # Thinking tokens share this budget; keep room for a full answer.
+            max_output_tokens=6144,
         ):
             yield chunk
 

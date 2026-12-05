@@ -14,9 +14,56 @@ from .services.llm_provider import get_ai_provider_info, generate_completion, st
 
 logger = logging.getLogger(__name__)
 
+_SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"cross-origin-resource-policy", b"cross-origin"),
+]
+
+
+class SecurityHeadersMiddleware:
+    """Add baseline security headers without buffering (safe for SSE streams)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        is_api = scope.get("path", "").startswith(("/api/", "/internal/"))
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {name.lower() for name, _ in headers}
+                for name, value in _SECURITY_HEADERS:
+                    if name not in present:
+                        headers.append((name, value))
+                if is_api and b"cache-control" not in present:
+                    # API responses can contain account data; never let shared caches keep them.
+                    headers.append((b"cache-control", b"no-store"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+def _configure_logging() -> None:
+    """Emit level names so Render log search can find warnings and errors."""
+    root = logging.getLogger()
+    if not root.handlers:
+        logging.basicConfig(
+            level=logging.INFO,
+            format="%(levelname)s %(name)s: %(message)s",
+        )
+
 
 def create_app() -> FastAPI:
     load_dotenv()
+    _configure_logging()
 
     app = FastAPI(title="NomadsAI Backend", version="0.4.0")
     app.state.limiter = limiter
@@ -39,6 +86,9 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
+
+    # Added last so it wraps CORS and every route, including error responses.
+    app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(signals.router, prefix="/api/signals", tags=["signals"])
     app.include_router(digest.router, prefix="/api/digest", tags=["digest"])
@@ -90,14 +140,14 @@ def create_app() -> FastAPI:
         }]
         try:
             generated = await generate_completion(
-                messages, temperature=0, max_output_tokens=16
+                messages, thinking_level="low", max_output_tokens=512
             )
             if "NOMADSAI_SMOKE_OK" not in generated:
                 raise RuntimeError("Synthetic generation did not return the expected token.")
 
             streamed = "".join([
                 chunk async for chunk in stream_completion(
-                    messages, temperature=0, max_output_tokens=16
+                    messages, thinking_level="low", max_output_tokens=512
                 )
             ])
             if "NOMADSAI_SMOKE_OK" not in streamed:
@@ -125,6 +175,8 @@ def create_app() -> FastAPI:
                 "Server-side API key handling",
                 "Configurable Gemini model via GEMINI_MODEL",
                 "Multi-turn chat and itinerary generation",
+                "Natural-language trip briefs interpreted by Gemini",
+                "Structured JSON output for itineraries",
                 "Supabase Auth protected travel memories",
             ],
         }

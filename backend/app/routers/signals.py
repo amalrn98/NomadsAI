@@ -1,9 +1,14 @@
-from datetime import datetime, timezone
+"""Source-linked travel news.
+
+NomadsAI does not serve pre-filled travel catalogues. This endpoint returns only
+live search results, labelled as unverified, and only when online_mode is set
+(so an anonymous GET never triggers an outbound search by default).
+"""
+
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import List, Optional
 import asyncio
-import json
-import os
 
 from fastapi import APIRouter, Query, Request, Response
 
@@ -12,28 +17,18 @@ from ..services.web_search import search_news
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-MOCK_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "mock_data")
-SAMPLE_NOTICE = (
-    "Demonstration data only. Not current prices, inventory, schedules, or availability."
-)
+LIVE_NOTICE = "Search result only. Open the source and verify details before relying on them."
+MAX_NEWS_AGE = timedelta(days=30)
 
 
-def _load_json(filename: str):
-    path = os.path.abspath(os.path.join(MOCK_DIR, filename))
-    with open(path, "r", encoding="utf-8") as handle:
-        return json.load(handle)
-
-
-def _sample_metadata() -> dict:
-    return {
-        "data_status": "sample",
-        "source": "local_fixture",
-        "source_url": None,
-        "retrieved_at": None,
-        "is_live": False,
-        "verified": False,
-        "data_notice": SAMPLE_NOTICE,
-    }
+def _sort_key(item: dict) -> float:
+    date_str = item.get("date")
+    if isinstance(date_str, str):
+        try:
+            return datetime.fromisoformat(date_str.replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return 0.0
 
 
 @router.get("/")
@@ -41,83 +36,52 @@ def _sample_metadata() -> dict:
 async def get_signals(
     request: Request,
     response: Response,
-    destination: Optional[str] = None,
-    region: Optional[str] = None,
+    destination: Optional[str] = Query(None, max_length=160),
+    region: Optional[str] = Query(None, max_length=80),
     limit: int = Query(50, ge=1, le=200),
     online_mode: bool = False,
 ):
-    events = _load_json("events.json")
-    flights = _load_json("flights.json")
-    hotels = _load_json("hotels.json")
+    """Return recent, source-linked travel news for a destination or region."""
+    place = (destination or region or "").strip()
+    if not online_mode or not place:
+        return []
+
+    query = f"{place} travel events festival {datetime.now(timezone.utc).year}"
+    retrieved_at = datetime.now(timezone.utc).isoformat()
+    try:
+        news_items = await asyncio.wait_for(
+            asyncio.to_thread(search_news, query, max_results=min(limit, 10)),
+            timeout=12,
+        )
+    except Exception as exc:
+        logger.warning("Online travel-news search failed: %s", type(exc).__name__)
+        return []
+
+    # News dates are publication dates, so keep recent articles rather than future ones.
+    oldest = datetime.now(timezone.utc).date() - MAX_NEWS_AGE
     results: List[dict] = []
-
-    for event in events:
-        if destination and destination.lower() not in event["location"].lower():
+    for news_item in news_items:
+        url = news_item.get("href")
+        if not isinstance(url, str) or not url.startswith("https://"):
             continue
-        if region and event.get("region") != region:
-            continue
-        results.append({"type": "event", **event, **_sample_metadata()})
-
-    for flight in flights:
-        if destination and destination.lower() not in flight["to"].lower():
-            continue
-        if region and flight.get("region") != region:
-            continue
-        results.append({"type": "flight_deal", **flight, **_sample_metadata()})
-
-    for hotel in hotels:
-        if destination and destination.lower() not in hotel["city"].lower():
-            continue
-        if region and hotel.get("region") != region:
-            continue
-        results.append({"type": "hotel_rate", **hotel, **_sample_metadata()})
-
-    if online_mode and destination:
-        query = f"{destination} travel events festival {datetime.now(timezone.utc).year}"
-        retrieved_at = datetime.now(timezone.utc).isoformat()
-        try:
-            news_items = await asyncio.wait_for(
-                asyncio.to_thread(search_news, query, max_results=5),
-                timeout=12,
-            )
-        except Exception as exc:
-            logger.warning("Online travel-news search failed: %s", type(exc).__name__)
-            news_items = []
-        for news_item in news_items:
-            results.append({
-                "type": "news",
-                **news_item,
-                "data_status": "live_search_result",
-                "source_name": news_item.get("source") or "DuckDuckGo News",
-                "source_url": news_item.get("href"),
-                "retrieved_at": retrieved_at,
-                "is_live": True,
-                "verified": False,
-                "data_notice": "Search result only. Open the source and verify details before relying on them.",
-            })
-
-    today = datetime.now(timezone.utc).date()
-    filtered: List[dict] = []
-    for item in results:
-        if item.get("type") in {"event", "news"}:
-            date_str = item.get("start_date") or item.get("date")
-            if date_str:
-                try:
-                    if datetime.fromisoformat(date_str.replace("Z", "+00:00")).date() < today:
-                        continue
-                except (TypeError, ValueError):
-                    continue
-        filtered.append(item)
-
-    def sort_key(item):
-        date_str = item.get("date") or item.get("start_date") or item.get("found_at")
-        if date_str:
+        date_str = news_item.get("date")
+        if isinstance(date_str, str) and date_str:
             try:
-                normalized = date_str.replace("Z", "+00:00")
-                return datetime.fromisoformat(normalized).timestamp()
-            except (AttributeError, TypeError, ValueError, OverflowError):
+                if datetime.fromisoformat(date_str.replace("Z", "+00:00")).date() < oldest:
+                    continue
+            except (TypeError, ValueError):
                 pass
-        return 0.0
+        results.append({
+            "type": "news",
+            **news_item,
+            "data_status": "live_search_result",
+            "source_name": news_item.get("source") or "DuckDuckGo News",
+            "source_url": url,
+            "retrieved_at": retrieved_at,
+            "is_live": True,
+            "verified": False,
+            "data_notice": LIVE_NOTICE,
+        })
 
-    filtered.sort(key=sort_key, reverse=True)
-    return filtered[:limit]
+    results.sort(key=_sort_key, reverse=True)
+    return results[:limit]

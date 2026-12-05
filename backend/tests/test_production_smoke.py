@@ -56,7 +56,9 @@ def test_production_smoke_endpoint_checks_generation_and_streaming(monkeypatch):
 
     async def fake_generate(messages, **kwargs):
         calls["generation"] += 1
-        assert kwargs["max_output_tokens"] == 16
+        # Thinking tokens share the output budget; a tiny budget truncates the reply.
+        assert kwargs["max_output_tokens"] >= 256
+        assert kwargs["thinking_level"] == "low"
         return "NOMADSAI_SMOKE_OK"
 
     async def fake_stream(messages, **kwargs):

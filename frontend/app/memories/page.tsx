@@ -1,231 +1,286 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import type { Session } from "@supabase/supabase-js";
-import { Calendar, Camera, MapPin, Plus, Trash2, LogOut, Pencil } from "lucide-react";
-import { getSupabaseClient } from "@/lib/supabase";
+import { FormEvent, useEffect, useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { Button, ButtonLink } from "@/components/Button";
+import { Notice } from "@/components/Notice";
+import { ApiError, apiRequest } from "@/lib/api";
+import { useSession } from "@/lib/useSession";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 type Memory = {
-  id: string; title: string; content: string; destination: string; created_at: string;
-  image_url: string | null; mood: string | null; weather: string | null; companions: string[];
+  id: string;
+  title: string;
+  content: string;
+  destination: string;
+  created_at: string;
+  image_url: string | null;
+  mood: string | null;
+  weather: string | null;
+  companions: string[];
 };
-const SAMPLE_IMAGES = [
-  "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&h=600&fit=crop",
-  "https://images.unsplash.com/photo-1502920917128-1aa500764cbd?w=800&h=600&fit=crop",
-  "https://images.unsplash.com/photo-1539650116574-75c0c6d73f6e?w=800&h=600&fit=crop",
-];
 
-export default function MemoriesPage() {
-  const supabase = useMemo(() => getSupabaseClient(), []);
-  const [session, setSession] = useState<Session | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [memories, setMemories] = useState<Memory[]>([]);
-  const [showForm, setShowForm] = useState(false);
+type Draft = { title: string; content: string; destination: string; mood: string; weather: string; companions: string; imageUrl: string };
+
+const EMPTY: Draft = { title: "", content: "", destination: "", mood: "", weather: "", companions: "", imageUrl: "" };
+const MOODS = ["Adventure", "Relaxed", "Cultural", "Romantic", "Foodie", "Nature"];
+const WEATHER = ["Sunny", "Cloudy", "Rainy", "Snowy"];
+
+function isHttpsUrl(value: string) {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function capitalise(value: string) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export default function JournalPage() {
+  const { supabase, session, ready } = useSession();
+  const token = session?.access_token;
+  const [memories, setMemories] = useState<Memory[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [destination, setDestination] = useState("");
-  const [mood, setMood] = useState("");
-  const [weather, setWeather] = useState("");
-  const [companions, setCompanions] = useState("");
-  const [imageUrl, setImageUrl] = useState(SAMPLE_IMAGES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!supabase) return;
-    let active = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (active) { setSession(data.session); setAuthChecked(true); }
-    });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthChecked(true);
-    });
-    return () => { active = false; subscription.unsubscribe(); };
-  }, [supabase]);
-
-  // Without a configured Supabase client there is nothing to wait for.
-  const authReady = !supabase || authChecked;
-  const accessToken = session?.access_token;
-
-  useEffect(() => {
-    if (!accessToken) return;
+    if (!token) return;
     const controller = new AbortController();
-    async function load() {
-      setError("");
-      try {
-        const response = await fetch(API_BASE + "/api/memory/", {
-          headers: { Authorization: "Bearer " + accessToken },
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error(response.status === 401 ? "Your session expired. Sign in again." : "Could not load travel memories.");
-        setMemories(await response.json());
-      } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load travel memories.");
-      }
-    }
-    load();
+    apiRequest<Memory[]>("/api/memory/", { token, signal: controller.signal })
+      .then(setMemories)
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : "Could not load your journal.");
+          setMemories([]);
+        }
+      });
     return () => controller.abort();
-  }, [accessToken]);
+  }, [token]);
 
-  async function addMemory(event: FormEvent<HTMLFormElement>) {
+  function openNew() {
+    setEditingId(null);
+    setDraft(EMPTY);
+    setError("");
+  }
+
+  function openEdit(memory: Memory) {
+    setEditingId(memory.id);
+    setDraft({
+      title: memory.title,
+      content: memory.content,
+      destination: memory.destination,
+      mood: memory.mood ?? "",
+      weather: memory.weather ?? "",
+      companions: memory.companions.join(", "),
+      imageUrl: memory.image_url ?? "",
+    });
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function save(event: FormEvent) {
     event.preventDefault();
-    if (!session) return;
+    if (!token || !draft) return;
+    const imageUrl = draft.imageUrl.trim();
+    if (imageUrl && !isHttpsUrl(imageUrl)) {
+      setError("The photo link must start with https://");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(API_BASE + "/api/memory/" + (editingId || ""), {
+      const saved = await apiRequest<Memory>(`/api/memory/${editingId ?? ""}`, {
         method: editingId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
-        body: JSON.stringify({
-          title, content, destination, image_url: imageUrl || null,
-          mood: mood || null, weather: weather || null,
-          companions: companions.split(",").map(value => value.trim()).filter(Boolean),
-        }),
+        token,
+        body: {
+          title: draft.title.trim(),
+          content: draft.content,
+          destination: draft.destination.trim(),
+          image_url: imageUrl || null,
+          mood: draft.mood || null,
+          weather: draft.weather || null,
+          companions: draft.companions.split(",").map((v) => v.trim()).filter(Boolean).slice(0, 20),
+        },
       });
-      if (!response.ok) throw new Error(response.status === 401 ? "Your session expired. Sign in again." : "Could not save this memory.");
-      const saved: Memory = await response.json();
-      if (editingId) {
-        setMemories(current => current.map(memory => memory.id === editingId ? saved : memory));
-      } else {
-        setMemories(current => [saved, ...current]);
-      }
-      setTitle(""); setContent(""); setDestination(""); setMood(""); setWeather("");
-      setCompanions(""); setImageUrl(SAMPLE_IMAGES[0]); setEditingId(null); setShowForm(false);
+      setMemories((current) =>
+        editingId ? (current ?? []).map((m) => (m.id === editingId ? saved : m)) : [saved, ...(current ?? [])],
+      );
+      setDraft(null);
+      setEditingId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this memory.");
-    } finally { setBusy(false); }
-  }
-
-  function startEdit(memory: Memory) {
-    setEditingId(memory.id);
-    setTitle(memory.title);
-    setContent(memory.content);
-    setDestination(memory.destination);
-    setMood(memory.mood || "");
-    setWeather(memory.weather || "");
-    setCompanions(memory.companions.join(", "));
-    setImageUrl(memory.image_url || SAMPLE_IMAGES[0]);
-    setShowForm(true);
-    setError("");
-  }
-
-  async function deleteMemory(id: string) {
-    if (!session || !window.confirm("Delete this travel memory? This cannot be undone.")) return;
-    setError("");
-    try {
-      const response = await fetch(API_BASE + "/api/memory/" + id, {
-        method: "DELETE", headers: { Authorization: "Bearer " + session.access_token },
-      });
-      if (!response.ok) throw new Error(response.status === 404 ? "Memory not found." : "Could not delete this memory.");
-      setMemories(current => current.filter(memory => memory.id !== id));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete this memory.");
+      setError(err instanceof Error ? err.message : "Could not save this entry.");
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function signOut() {
-    if (!supabase) return;
-    await supabase.auth.signOut();
-    setMemories([]);
+  async function remove(memory: Memory) {
+    if (!token || !window.confirm(`Delete "${memory.title}"? This cannot be undone.`)) return;
+    setError("");
+    try {
+      await apiRequest(`/api/memory/${memory.id}`, { method: "DELETE", token });
+      setMemories((current) => (current ?? []).filter((m) => m.id !== memory.id));
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 404 ? "That entry was already deleted." : "Could not delete this entry.");
+    }
   }
 
-  if (!authReady) return <main className="min-h-screen bg-slate-950 p-10 text-center text-slate-300">Loading account…</main>;
-  if (!supabase) return (
-    <main className="min-h-screen bg-slate-950 px-4 py-20 text-center text-white">
-      <Camera className="mx-auto h-12 w-12 text-cyan-300" /><h1 className="mt-4 text-3xl font-semibold">Travel Memories</h1>
-      <p className="mx-auto mt-3 max-w-lg text-slate-400">Account services are not configured for this deployment yet.</p>
-    </main>
-  );
-  if (!session) return (
-    <main className="min-h-screen bg-slate-950 px-4 py-20 text-center text-white">
-      <Camera className="mx-auto h-12 w-12 text-cyan-300" /><h1 className="mt-4 text-3xl font-semibold">Your Travel Memories</h1>
-      <p className="mx-auto mt-3 max-w-lg text-slate-400">Sign in to create, view, and manage memories that are private to your account.</p>
-      <Link href="/auth" className="mt-6 inline-flex rounded-lg bg-cyan-400 px-5 py-3 font-semibold text-slate-950">Sign in or create an account</Link>
-    </main>
+  const header = (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-display-lg font-bold">Travel journal</h1>
+        <p className="mt-2 max-w-xl text-muted">Notes from places you have been. Private to your account.</p>
+      </div>
+      {session && !draft && (
+        <Button onClick={openNew}>
+          <Plus className="h-4 w-4" aria-hidden />
+          New entry
+        </Button>
+      )}
+    </div>
   );
 
-  return (
-    <main className="min-h-screen bg-slate-950 px-4 py-10 text-white">
-      <div className="mx-auto max-w-6xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium uppercase tracking-widest text-cyan-300">Your account</p>
-            <h1 className="mt-2 flex items-center gap-3 text-3xl font-semibold"><Camera className="h-8 w-8 text-cyan-300" />Travel Memories</h1>
-            <p className="mt-2 text-slate-400">Private memories saved to your account.</p>
-            <p className="mt-1 text-xs text-slate-500">{session.user.email}</p>
-          </div>
-          <div className="flex gap-3">
-            <button onClick={() => { setEditingId(null); setTitle(""); setContent(""); setDestination(""); setMood(""); setWeather(""); setCompanions(""); setImageUrl(SAMPLE_IMAGES[0]); setShowForm(value => !value); }} className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 font-semibold text-slate-950"><Plus className="h-4 w-4" />New memory</button>
-            <button onClick={signOut} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-slate-300"><LogOut className="h-4 w-4" />Sign out</button>
-          </div>
+  let body: React.ReactNode;
+  if (!ready) {
+    body = <div className="mt-10 h-32 animate-pulse rounded-panel bg-line-soft" aria-busy="true" />;
+  } else if (!supabase) {
+    body = <Notice className="mt-8">Accounts are not set up on this deployment, so the journal is unavailable.</Notice>;
+  } else if (!session) {
+    body = (
+      <div className="mt-10 rounded-panel border border-line bg-paper p-6 sm:p-8">
+        <h2 className="text-xl font-semibold">Sign in to keep a journal</h2>
+        <p className="mt-2 max-w-prose text-muted">
+          Write down what you saw, ate and would do again. Entries are stored in your account and only you can read them.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <ButtonLink href="/auth?next=/memories">Sign in</ButtonLink>
+          <ButtonLink href="/auth?mode=sign-up&next=/memories" variant="outline">
+            Create account
+          </ButtonLink>
         </div>
-        {error && <p role="alert" className="mt-6 rounded-lg border border-red-500/30 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
-        {showForm && (
-          <form onSubmit={addMemory} className="mt-8 grid gap-4 rounded-2xl border border-white/10 bg-slate-900 p-6 md:grid-cols-2">
-            <label className="text-sm text-slate-300">Title
-              <input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white" placeholder="Sunset at Santorini" />
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        {draft && (
+          <form onSubmit={save} className="mt-8 grid gap-4 rounded-panel border border-line bg-paper p-5 sm:grid-cols-2 sm:p-6">
+            <h2 className="text-xl font-semibold sm:col-span-2">{editingId ? "Edit entry" : "New entry"}</h2>
+            <label className="block">
+              <span className="field-label">Title</span>
+              <input className="field" required maxLength={160} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </label>
-            <label className="text-sm text-slate-300">Destination
-              <input required maxLength={160} value={destination} onChange={event => setDestination(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white" placeholder="Santorini, Greece" />
+            <label className="block">
+              <span className="field-label">Place</span>
+              <input className="field" required maxLength={160} value={draft.destination} onChange={(e) => setDraft({ ...draft, destination: e.target.value })} />
             </label>
-            <label className="text-sm text-slate-300 md:col-span-2">Your story
-              <textarea maxLength={10000} rows={4} value={content} onChange={event => setContent(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white" placeholder="What do you want to remember?" />
+            <label className="block sm:col-span-2">
+              <span className="field-label">What happened</span>
+              <textarea className="field min-h-[9rem]" maxLength={10000} value={draft.content} onChange={(e) => setDraft({ ...draft, content: e.target.value })} />
             </label>
-            <label className="text-sm text-slate-300">Mood
-              <select value={mood} onChange={event => setMood(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white">
-                <option value="">Not specified</option><option value="adventure">Adventure</option><option value="relaxed">Relaxed</option><option value="cultural">Cultural</option><option value="romantic">Romantic</option><option value="foodie">Foodie</option><option value="nature">Nature</option>
+            <label className="block">
+              <span className="field-label">Mood</span>
+              <select className="field" value={draft.mood} onChange={(e) => setDraft({ ...draft, mood: e.target.value })}>
+                <option value="">Not set</option>
+                {MOODS.map((m) => (
+                  <option key={m} value={m.toLowerCase()}>{m}</option>
+                ))}
               </select>
             </label>
-            <label className="text-sm text-slate-300">Weather
-              <select value={weather} onChange={event => setWeather(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white">
-                <option value="">Not specified</option><option value="sunny">Sunny</option><option value="cloudy">Cloudy</option><option value="rainy">Rainy</option><option value="snowy">Snowy</option>
+            <label className="block">
+              <span className="field-label">Weather</span>
+              <select className="field" value={draft.weather} onChange={(e) => setDraft({ ...draft, weather: e.target.value })}>
+                <option value="">Not set</option>
+                {WEATHER.map((w) => (
+                  <option key={w} value={w.toLowerCase()}>{w}</option>
+                ))}
               </select>
             </label>
-            <label className="text-sm text-slate-300">Travel companions
-              <input value={companions} onChange={event => setCompanions(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white" placeholder="Names, separated by commas" />
+            <label className="block">
+              <span className="field-label">Who was there</span>
+              <input className="field" value={draft.companions} onChange={(e) => setDraft({ ...draft, companions: e.target.value })} aria-describedby="companions-hint" />
+              <span id="companions-hint" className="field-hint">Separate names with commas.</span>
             </label>
-            <label className="text-sm text-slate-300">Photo
-              <select value={imageUrl} onChange={event => setImageUrl(event.target.value)} className="mt-2 w-full rounded-lg bg-slate-800 px-3 py-2.5 text-white">
-                {SAMPLE_IMAGES.map((url, index) => <option key={url} value={url}>Travel photo {index + 1}</option>)}
-              </select>
+            <label className="block">
+              <span className="field-label">Photo link (optional)</span>
+              <input className="field" type="url" inputMode="url" placeholder="https://" value={draft.imageUrl} onChange={(e) => setDraft({ ...draft, imageUrl: e.target.value })} aria-describedby="photo-hint" />
+              <span id="photo-hint" className="field-hint">A link to a photo you have already uploaded somewhere.</span>
             </label>
-            <div className="flex justify-end gap-3 md:col-span-2">
-              <button type="button" onClick={() => { setShowForm(false); setEditingId(null); }} className="rounded-lg border border-white/15 px-4 py-2 text-slate-300">Cancel</button>
-              <button type="submit" disabled={busy} className="rounded-lg bg-cyan-400 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{busy ? "Saving…" : editingId ? "Update memory" : "Save memory"}</button>
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <Button type="submit" loading={busy}>
+                {editingId ? "Save changes" : "Save entry"}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => { setDraft(null); setEditingId(null); }} disabled={busy}>
+                Cancel
+              </Button>
             </div>
           </form>
         )}
-        {memories.length === 0 ? (
-          <div className="mt-16 rounded-2xl border border-dashed border-white/15 py-16 text-center">
-            <Camera className="mx-auto h-12 w-12 text-slate-600" /><h2 className="mt-4 text-xl font-semibold">No memories yet</h2>
-            <p className="mt-2 text-slate-400">Create your first travel memory.</p>
+
+        {error && <Notice tone="error" className="mt-6">{error}</Notice>}
+
+        {memories === null ? (
+          <div className="mt-8 h-32 animate-pulse rounded-panel bg-line-soft" aria-busy="true" />
+        ) : memories.length === 0 && !draft ? (
+          <div className="mt-10 rounded-panel border border-dashed border-line p-8">
+            <h2 className="text-xl font-semibold">No entries yet</h2>
+            <p className="mt-2 text-muted">Start with the last place you visited, even a single line.</p>
+            <Button className="mt-5" onClick={openNew}>
+              <Plus className="h-4 w-4" aria-hidden />
+              Write the first entry
+            </Button>
           </div>
         ) : (
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {memories.map(memory => (
-              <article key={memory.id} className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900">
-                <img src={memory.image_url || SAMPLE_IMAGES[0]} alt="" className="h-48 w-full object-cover" />
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="text-lg font-semibold">{memory.title}</h2>
-                    <button onClick={() => startEdit(memory)} aria-label={"Edit " + memory.title} className="text-slate-400 hover:text-cyan-300"><Pencil className="h-4 w-4" /></button>
+          <ul className="mt-10 grid gap-5 md:grid-cols-2">
+            {memories.map((memory) => (
+              <li key={memory.id} className="flex flex-col overflow-hidden rounded-panel border border-line-soft bg-paper">
+                {memory.image_url && isHttpsUrl(memory.image_url) && (
+                  // User-supplied external photo; next/image would need every host allow-listed.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={memory.image_url} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-[16/9] w-full object-cover" />
+                )}
+                <div className="flex flex-1 flex-col p-5">
+                  <p className="text-sm font-semibold text-muted">
+                    {memory.destination}, {new Date(memory.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-bold">{memory.title}</h2>
+                  {memory.content && <p className="mt-2 line-clamp-6 whitespace-pre-wrap leading-relaxed text-ink/85">{memory.content}</p>}
+                  {(memory.mood || memory.weather || memory.companions.length > 0) && (
+                    <ul className="mt-4 flex flex-wrap gap-1.5 text-sm">
+                      {memory.mood && <li className="rounded-full bg-signal-wash px-2.5 py-0.5">{capitalise(memory.mood)}</li>}
+                      {memory.weather && <li className="rounded-full bg-chart px-2.5 py-0.5">{capitalise(memory.weather)}</li>}
+                      {memory.companions.length > 0 && <li className="rounded-full bg-chart px-2.5 py-0.5">With {memory.companions.join(", ")}</li>}
+                    </ul>
+                  )}
+                  <div className="mt-auto flex gap-1 pt-5">
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(memory)}>
+                      <Pencil className="h-4 w-4" aria-hidden />
+                      Edit
+                    </Button>
+                    <Button variant="ghost" size="sm" className="text-danger hover:bg-danger-wash" onClick={() => remove(memory)}>
+                      <Trash2 className="h-4 w-4" aria-hidden />
+                      Delete
+                    </Button>
                   </div>
-                  <p className="mt-2 flex items-center gap-2 text-sm text-slate-400"><MapPin className="h-4 w-4" />{memory.destination}</p>
-                  <p className="mt-1 flex items-center gap-2 text-xs text-slate-500"><Calendar className="h-3.5 w-3.5" />{new Date(memory.created_at).toLocaleDateString()}</p>
-                  {memory.content && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-300">{memory.content}</p>}
-                  {(memory.mood || memory.weather) && <p className="mt-3 text-xs text-cyan-300">{[memory.mood, memory.weather].filter(Boolean).join(" · ")}</p>}
-                  {memory.companions?.length > 0 && <p className="mt-2 text-xs text-slate-400">With {memory.companions.join(", ")}</p>}
-                  <button onClick={() => deleteMemory(memory.id)} className="mt-5 inline-flex items-center gap-2 text-sm text-red-300 hover:text-red-200"><Trash2 className="h-4 w-4" />Delete</button>
                 </div>
-              </article>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
+      </>
+    );
+  }
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
+        {header}
+        {body}
       </div>
-    </main>
+    </AppShell>
   );
 }

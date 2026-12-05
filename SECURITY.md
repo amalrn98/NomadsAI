@@ -12,9 +12,11 @@ GitHub's dependency graph, secret scanning, and push protection should also be e
 
 ## Data provenance
 
-The local JSON event, flight, and hotel records are demonstration fixtures. API responses mark them as `sample`, `is_live: false`, and `verified: false`. They must not be presented as current prices, schedules, inventory, or availability.
+The application ships no static event, flight, or hotel records. AI-generated plans and answers are labelled as unverified suggestions.
 
-Online news results include their source URL and retrieval timestamp, but remain unverified search results. Users must open the source before relying on time-sensitive details. The email digest excludes local sample fixtures.
+Online news results include their source URL and retrieval timestamp, but remain unverified search results. Users must open the source before relying on time-sensitive details.
+
+The frontend sends hardening headers (nosniff, frame denial, referrer policy, permissions policy, and a CSP limited to framing, base URL, plugins and form targets). The API adds nosniff, frame denial, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on API responses. Chat replies are rendered by a small Markdown renderer that builds React elements only and allows http(s) links only.
 
 ## Authentication and travel memory
 

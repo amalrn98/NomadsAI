@@ -1,195 +1,103 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource-variable/public-sans/index.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222.2 84% 4.9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 84% 4.9%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 94.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-  
-  body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
-  }
-  
   html {
-    font-family: 'Inter', system-ui, sans-serif;
-    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-chart font-sans text-ink antialiased;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3 {
+    @apply font-display;
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    @apply bg-signal text-ink;
+  }
+
+  /* One visible focus style everywhere, keyboard only. */
+  :focus-visible {
+    outline: 3px solid #14213D;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  .on-ink :focus-visible {
+    outline-color: #FFC533;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
-  .gradient-text {
-    @apply bg-gradient-to-r from-blue-600 via-teal-500 to-cyan-500 bg-clip-text text-transparent;
+  .field {
+    @apply block w-full rounded-field border border-line bg-paper px-3.5 py-2.5 text-base text-ink placeholder:text-muted/70 transition-colors;
+    @apply hover:border-ink/40 focus:border-ink focus:outline-none focus:ring-4 focus:ring-signal/50;
+    @apply disabled:cursor-not-allowed disabled:bg-chart disabled:text-muted;
   }
-  
-  .gradient-border {
-    @apply relative;
-  }
-  
-  .gradient-border::before {
-    content: '';
-    @apply absolute inset-0 rounded-lg p-[1px] bg-gradient-to-r from-blue-600 via-teal-500 to-cyan-500;
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-  }
-  
-  .hero-gradient {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
-  }
-  
-  .card-hover {
-    @apply transition-all duration-300 hover:scale-105 hover:shadow-2xl;
-  }
-  
-  .text-balance {
-    text-wrap: balance;
-  }
-}
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  @apply bg-muted;
-}
-
-::-webkit-scrollbar-thumb {
-  @apply bg-muted-foreground/20 rounded-full;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/40;
-}
-
-/* Animations */
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0px);
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-ink;
   }
-  50% {
-    transform: translateY(-20px);
+
+  .field-hint {
+    @apply mt-1.5 block text-sm text-muted;
+  }
+
+  .link {
+    @apply font-semibold text-ink underline decoration-signal-deep decoration-2 underline-offset-4 hover:decoration-ink;
+  }
+
+  /* Markdown output from the assistant. */
+  .prose-chat > * + * {
+    margin-top: 0.75em;
+  }
+  .prose-chat h3, .prose-chat h4 {
+    @apply font-display text-lg font-semibold;
+  }
+  .prose-chat ul {
+    @apply list-disc pl-5;
+  }
+  .prose-chat ol {
+    @apply list-decimal pl-5;
+  }
+  .prose-chat li + li {
+    margin-top: 0.25em;
+  }
+  .prose-chat a {
+    @apply link font-medium;
+  }
+  .prose-chat code {
+    @apply rounded bg-chart px-1 py-0.5 text-[0.9em];
   }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+@media print {
+  .no-print {
+    display: none !important;
   }
-  50% {
-    box-shadow: 0 0 40px rgba(59, 130, 246, 0.6);
+  body {
+    background: #fff;
   }
-}
-
-@keyframes slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.animate-float {
-  animation: float 6s ease-in-out infinite;
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2s ease-in-out infinite;
-}
-
-.animate-slide-up {
-  animation: slide-up 0.6s ease-out;
-}
-
-.animate-fade-in {
-  animation: fade-in 0.6s ease-out;
-}
-
-/* Responsive typography */
-.text-hero {
-  @apply text-4xl md:text-6xl lg:text-7xl font-bold leading-tight;
-}
-
-.text-hero-subtitle {
-  @apply text-lg md:text-xl lg:text-2xl text-muted-foreground leading-relaxed;
-}
-
-.text-section-title {
-  @apply text-2xl md:text-3xl lg:text-4xl font-semibold leading-tight;
-}
-
-.text-section-subtitle {
-  @apply text-base md:text-lg text-muted-foreground leading-relaxed;
 }
