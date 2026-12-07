@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export function RouteGlyph({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={cn("h-8 w-8", className)} aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#14213D" />
+      <rect x="0.5" y="0.5" width="31" height="31" rx="8.5" fill="#101A36" stroke="rgba(255,255,255,0.14)" />
       <path
         d="M9 22c3.5 0 4-6 7-6s3.5-6 7-6"
         fill="none"

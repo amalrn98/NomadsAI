@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Copy, MessageCircle, Printer, Share2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { ShaderBackdrop } from "@/components/ShaderBackdrop";
 import { AppShell } from "@/components/AppShell";
 import { Button, ButtonLink } from "@/components/Button";
 import { Notice } from "@/components/Notice";
@@ -118,32 +119,34 @@ export default function ResultsPage() {
   });
 
   return (
-    <AppShell tone="dark">
+    <AppShell overlay>
       {/* Trip header */}
-      <header className="bg-ink text-paper">
-        <div className="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 md:pb-14 md:pt-12">
+      <header className="relative isolate overflow-hidden">
+        <ShaderBackdrop className="no-print" intensity={0.85} />
+        <div aria-hidden className="no-print pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-b from-transparent to-chart" />
+        <div className="mx-auto max-w-6xl px-4 pb-12 pt-24 sm:px-6 md:pb-16 md:pt-28">
           {showOrigin && (
-            <p className="flex items-center gap-2 text-sm font-medium text-paper/70">
+            <p className="flex items-center gap-2 text-sm font-medium text-ink/70">
               <span>From {plan.from_city}</span>
               <span aria-hidden className="h-px w-8 border-t border-dashed border-signal" />
             </p>
           )}
-          <h1 className="mt-2 text-display-xl font-bold text-paper">{plan.destination}</h1>
+          <h1 className="mt-2 text-display-xl font-bold">{plan.destination}</h1>
           <ul className="mt-4 flex flex-wrap gap-2" aria-label="Trip details">
             {facts.map((fact) => (
-              <li key={fact} className="rounded-full border border-paper/25 px-3 py-1 text-sm font-medium">
+              <li key={fact} className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-sm font-medium backdrop-blur-sm">
                 {fact}
               </li>
             ))}
             {plan.budget_tier && (
-              <li className="rounded-full border border-paper/25 px-3 py-1 text-sm font-medium">
+              <li className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-sm font-medium backdrop-blur-sm">
                 {budgetLabel(plan.budget_tier)}
               </li>
             )}
           </ul>
-          <p className="mt-6 max-w-3xl text-lg leading-relaxed text-paper/85">{plan.summary}</p>
+          <p className="mt-6 max-w-3xl text-lg leading-relaxed text-ink/80">{plan.summary}</p>
 
-          <div className="no-print on-ink mt-8 flex flex-wrap gap-2">
+          <div className="no-print mt-8 flex flex-wrap gap-2">
             <Button variant="primary" onClick={share}>
               {typeof navigator !== "undefined" && "share" in navigator ? (
                 <Share2 className="h-4 w-4" aria-hidden />
@@ -152,14 +155,14 @@ export default function ResultsPage() {
               )}
               Share plan
             </Button>
-            <Button variant="outline" className="border-paper/30 bg-transparent text-paper hover:bg-paper/10 hover:border-paper" onClick={() => window.print()}>
+            <Button variant="outline" className="border-white/20 bg-white/[0.04] backdrop-blur-sm hover:border-white/50 hover:bg-white/10" onClick={() => window.print()}>
               <Printer className="h-4 w-4" aria-hidden />
               Print or save PDF
             </Button>
             <ButtonLink
               href={`/chat?destination=${encodeURIComponent(plan.destination)}`}
               variant="outline"
-              className="border-paper/30 bg-transparent text-paper hover:bg-paper/10 hover:border-paper"
+              className="border-white/20 bg-white/[0.04] backdrop-blur-sm hover:border-white/50 hover:bg-white/10"
             >
               <MessageCircle className="h-4 w-4" aria-hidden />
               Ask about this trip
@@ -173,13 +176,13 @@ export default function ResultsPage() {
 
       {/* Day jump bar */}
       {plan.itinerary.length > 1 && (
-        <nav aria-label="Jump to day" className="no-print sticky top-16 z-30 border-b border-line-soft bg-chart/95 backdrop-blur-md">
+        <nav aria-label="Jump to day" className="no-print sticky top-16 z-30 border-b border-white/[0.06] bg-night/80 backdrop-blur-md">
           <ul className="mx-auto flex max-w-6xl gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6">
             {plan.itinerary.map((day, i) => (
               <li key={i}>
                 <a
                   href={`#day-${dayNumber(day, i)}`}
-                  className="block whitespace-nowrap rounded-full border border-line bg-paper px-3 py-1 text-sm font-semibold hover:border-ink"
+                  className="block whitespace-nowrap rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-sm font-semibold hover:border-signal/60"
                 >
                   Day {dayNumber(day, i)}
                 </a>
@@ -297,7 +300,7 @@ function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string
       {!last && (
         <motion.span
           aria-hidden
-          className="print-reveal absolute bottom-0 left-[1.2rem] top-12 origin-top border-l-2 border-dashed border-ink/25 sm:left-[1.7rem] sm:top-16"
+          className="print-reveal absolute bottom-0 left-[1.2rem] top-12 origin-top border-l-2 border-dashed border-signal/35 sm:left-[1.7rem] sm:top-16"
           initial={reduce ? false : { scaleY: 0 }}
           animate={shown ? { scaleY: 1 } : undefined}
           transition={{ type: "spring", visualDuration: 0.7, bounce: 0, delay: 0.15 }}
@@ -305,7 +308,7 @@ function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string
       )}
       <motion.span
         aria-hidden
-        className="print-reveal absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold shadow-[0_0_0_6px_#EEF3F6] sm:h-14 sm:w-14 sm:text-2xl"
+        className="print-reveal absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold text-night shadow-[0_0_0_6px_#060912,0_0_32px_-2px_rgba(255,197,51,0.55)] sm:h-14 sm:w-14 sm:text-2xl"
         initial={reduce ? false : { scale: 0.4, opacity: 0 }}
         animate={shown ? { scale: 1, opacity: 1 } : undefined}
         transition={{ type: "spring", visualDuration: 0.36, bounce: 0.32 }}
@@ -350,7 +353,7 @@ function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string
         {tips.length > 0 && (
           <dl className="mt-4 grid gap-3 sm:grid-cols-2">
             {tips.map((tip) => (
-              <div key={tip.label} className="rounded-field bg-ink/[0.04] px-4 py-3 text-sm leading-relaxed">
+              <div key={tip.label} className="rounded-field border border-white/[0.06] bg-white/[0.03] px-4 py-3 text-sm leading-relaxed">
                 <dt className="font-semibold">{tip.label}</dt>
                 <dd className="mt-0.5 text-ink/80">{tip.text}</dd>
               </div>

@@ -142,6 +142,10 @@ function Chat() {
 
   return (
     <AppShell fullHeight footer={false}>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(55%_45%_at_85%_0%,rgba(69,44,140,0.35),transparent),radial-gradient(45%_40%_at_0%_100%,rgba(19,40,110,0.4),transparent)]"
+      />
       <div className="mx-auto flex h-full max-w-3xl flex-col px-4 sm:px-6">
         <div ref={scrollRef} className="flex-1 overflow-y-auto py-6" aria-live="polite" aria-busy={streaming}>
           {empty ? (
@@ -171,7 +175,7 @@ function Chat() {
                 <li key={m.id} className={cn("flex gap-3", m.role === "user" && "justify-end")}>
                   {m.role === "assistant" && <RouteGlyph className="mt-0.5 h-7 w-7 shrink-0" />}
                   {m.role === "user" ? (
-                    <div className="max-w-[85%] whitespace-pre-wrap rounded-panel rounded-br-md bg-ink px-4 py-2.5 text-paper">
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-panel rounded-br-md border border-signal/25 bg-signal/10 px-4 py-2.5 text-ink">
                       <span className="sr-only">You: </span>
                       {m.content}
                     </div>
@@ -194,7 +198,7 @@ function Chat() {
           )}
         </div>
 
-        <div className="border-t border-line-soft bg-chart pb-3 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+        <div className="pb-3 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           {destination && (
             <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-signal-wash py-1 pl-3 pr-1 text-sm font-medium">
               <MapPin className="h-3.5 w-3.5" aria-hidden />

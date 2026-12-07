@@ -126,7 +126,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   return (
     <div
       className={cn(
-        "group relative rounded-[22px] border border-line bg-paper text-ink shadow-[0_1px_2px_rgba(20,33,61,0.06),0_12px_40px_-12px_rgba(20,33,61,0.25)] transition-[border-color,box-shadow] focus-within:border-ink/40 focus-within:shadow-[0_1px_2px_rgba(20,33,61,0.06),0_16px_48px_-12px_rgba(20,33,61,0.35)]",
+        "group relative rounded-[24px] border border-white/[0.12] bg-[#0B1226]/70 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-[border-color,box-shadow] focus-within:border-signal/50 focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_0_4px_rgba(255,197,51,0.12),0_24px_60px_-20px_rgba(0,0,0,0.8)]",
         className,
       )}
     >
@@ -165,13 +165,13 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           title={showStop ? "Stop" : submitLabel}
           whileTap={reduce ? undefined : { scale: 0.92 }}
           className={cn(
-            "relative flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+            "relative flex shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal",
             size === "lg" ? "h-12 w-12" : "h-10 w-10",
             showStop
-              ? "bg-ink text-paper hover:bg-ink-soft"
+              ? "bg-ink text-night hover:bg-ink-soft"
               : hasText || busy
-                ? "bg-signal text-ink hover:bg-signal-deep"
-                : "bg-chart text-muted",
+                ? "bg-signal text-night shadow-[0_0_24px_-4px_rgba(255,197,51,0.7)] hover:bg-signal-deep"
+                : "bg-white/[0.06] text-muted",
           )}
         >
           <AnimatePresence mode="popLayout" initial={false}>
@@ -220,7 +220,7 @@ export function ComposerChip({
       aria-pressed={pressed}
       className={cn(
         "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors disabled:opacity-50",
-        pressed ? "border-ink bg-ink text-paper" : "border-line-soft bg-chart/60 text-ink/80 hover:border-line hover:bg-chart hover:text-ink",
+        pressed ? "border-signal bg-signal text-night" : "border-white/10 bg-white/[0.04] text-ink/80 hover:border-white/25 hover:bg-white/[0.08] hover:text-ink",
       )}
     >
       {icon}

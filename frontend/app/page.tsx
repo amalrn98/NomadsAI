@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
 import { Composer, ComposerChip } from "@/components/Composer";
+import { Globe } from "@/components/Globe";
+import { ShaderBackdrop } from "@/components/ShaderBackdrop";
 import { Notice } from "@/components/Notice";
 import { ApiError, apiRequest, warmBackend } from "@/lib/api";
 import { savePlan, type TravelPlan } from "@/lib/plan";
@@ -162,103 +164,116 @@ export default function HomePage() {
   }
 
   return (
-    <AppShell tone="dark">
-      <section className="relative isolate overflow-hidden bg-ink text-paper">
-        <RouteBackdrop />
-        <div className="relative mx-auto max-w-3xl px-4 pb-14 pt-12 sm:px-6 md:pb-20 md:pt-20">
-          <h1 className="text-center text-display-xl font-bold">Where to, and for how long?</h1>
-          <p className="mx-auto mt-5 max-w-xl text-center text-lg leading-relaxed text-paper/75">
-            Describe the trip the way you would tell a friend. Google Gemini drafts a day-by-day plan you can check,
-            share and refine.
-          </p>
+    <AppShell overlay>
+      <section className="relative isolate overflow-hidden">
+        <ShaderBackdrop />
+        {/* Fade the animated field into the page below. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-b from-transparent to-chart" />
 
-          <div className="mt-9">
-            {mode === "brief" ? (
-              <form onSubmit={submitBrief}>
-                <Composer
-                  ref={textareaRef}
-                  id="brief"
-                  label="Describe your trip"
-                  value={brief}
-                  onChange={updateBrief}
-                  onSubmit={() => submitBrief()}
-                  placeholders={PLACEHOLDERS}
-                  busy={busy}
-                  maxLength={MAX_BRIEF}
-                  minRows={3}
-                  submitLabel="Plan my trip"
-                  describedBy="brief-help"
-                  toolbar={
-                    <>
-                      {DETAILS.map(([label, starter]) => (
-                        <ComposerChip key={label} disabled={busy} onClick={() => addDetail(starter)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
-                          {label}
-                        </ComposerChip>
-                      ))}
-                    </>
-                  }
-                />
-              </form>
-            ) : (
-              <StructuredForm form={form} setForm={setForm} busy={busy} today={today} onSubmit={submitForm} elapsed={elapsed} />
-            )}
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm text-paper/70">
-              {busy && mode === "brief" ? (
-                <PlanningProgress seconds={elapsed} />
-              ) : (
-                <p id="brief-help">
-                  {mode === "brief"
-                    ? "Include the place and trip length. Dates, budget and who is coming help."
-                    : "Prefer to type it out?"}
-                </p>
-              )}
-              {!busy && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode(mode === "brief" ? "form" : "brief");
-                    setError(null);
-                    setClarify(null);
-                  }}
-                  className="font-semibold text-paper underline decoration-paper/40 underline-offset-4 hover:decoration-signal"
-                >
-                  {mode === "brief" ? "Use a form instead" : "Describe it in my own words"}
-                </button>
-              )}
-            </div>
-
-            <div aria-live="polite" className="mt-3 space-y-3">
-              {clarify && <Notice title="One more detail">{clarify}</Notice>}
-              {error && <Notice tone="error">{error}</Notice>}
-            </div>
+        <div className="relative mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] items-center gap-2 px-4 pb-16 pt-20 sm:px-6 md:pt-24 lg:min-h-[min(100svh,920px)] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-6 lg:pb-20">
+          <div className="relative -mx-4 h-[min(92vw,400px)] sm:mx-0 lg:order-2 lg:-ml-10 lg:-mr-28 lg:h-[min(640px,72vh)]">
+            <Globe className="h-full w-full" />
           </div>
 
-          {mode === "brief" && !busy && (
-            <div className="mt-10">
-              <p className="text-center text-sm font-semibold text-paper/70">Or start from one of these</p>
-              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                {EXAMPLES.map((example) => (
-                  <li key={example}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateBrief(example);
-                        textareaRef.current?.focus();
-                      }}
-                      className="h-full w-full rounded-panel border border-paper/15 bg-paper/[0.04] px-4 py-3 text-left text-sm leading-relaxed text-paper/85 transition-colors hover:border-signal/60 hover:bg-paper/[0.08] hover:text-paper"
-                    >
-                      {example}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+          <div className="relative -mt-10 lg:mt-0">
+            <h1 className="text-display-xl font-bold">
+              Where to,
+              <br />
+              and for how long?
+            </h1>
+            <p className="mt-5 max-w-lg text-lg leading-relaxed text-ink/70">
+              Describe the trip the way you would tell a friend. Google Gemini drafts a day-by-day plan you can check,
+              share and refine.
+            </p>
+
+            <div className="mt-8">
+              {mode === "brief" ? (
+                <form onSubmit={submitBrief}>
+                  <Composer
+                    ref={textareaRef}
+                    id="brief"
+                    label="Describe your trip"
+                    value={brief}
+                    onChange={updateBrief}
+                    onSubmit={() => submitBrief()}
+                    placeholders={PLACEHOLDERS}
+                    busy={busy}
+                    maxLength={MAX_BRIEF}
+                    minRows={3}
+                    submitLabel="Plan my trip"
+                    describedBy="brief-help"
+                    toolbar={
+                      <>
+                        {DETAILS.map(([label, starter]) => (
+                          <ComposerChip key={label} disabled={busy} onClick={() => addDetail(starter)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
+                            {label}
+                          </ComposerChip>
+                        ))}
+                      </>
+                    }
+                  />
+                </form>
+              ) : (
+                <StructuredForm form={form} setForm={setForm} busy={busy} today={today} onSubmit={submitForm} elapsed={elapsed} />
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm text-ink/60">
+                {busy && mode === "brief" ? (
+                  <PlanningProgress seconds={elapsed} />
+                ) : (
+                  <p id="brief-help">
+                    {mode === "brief"
+                      ? "Include the place and trip length. Dates, budget and who is coming help."
+                      : "Prefer to type it out?"}
+                  </p>
+                )}
+                {!busy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === "brief" ? "form" : "brief");
+                      setError(null);
+                      setClarify(null);
+                    }}
+                    className="font-semibold text-ink underline decoration-white/30 underline-offset-4 hover:decoration-signal"
+                  >
+                    {mode === "brief" ? "Use a form instead" : "Describe it in my own words"}
+                  </button>
+                )}
+              </div>
+
+              <div aria-live="polite" className="mt-3 space-y-3">
+                {clarify && <Notice title="One more detail">{clarify}</Notice>}
+                {error && <Notice tone="error">{error}</Notice>}
+              </div>
             </div>
-          )}
+
+            {mode === "brief" && !busy && (
+              <div className="mt-8">
+                <p className="text-sm font-semibold text-ink/60">Or start from one of these</p>
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {EXAMPLES.map((example) => (
+                    <li key={example}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateBrief(example);
+                          textareaRef.current?.focus();
+                        }}
+                        className="h-full w-full rounded-panel border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm leading-relaxed text-ink/80 backdrop-blur-sm transition-colors hover:border-signal/50 hover:bg-white/[0.07] hover:text-ink"
+                      >
+                        {example}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      <section aria-labelledby="how" className="border-t border-line-soft bg-paper">
+      <section aria-labelledby="how" className="border-t border-white/[0.06]">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <h2 id="how" className="text-display-md font-bold">How a plan is made</h2>
           <ol className="relative mt-8 grid gap-8 md:grid-cols-3 md:gap-6">
@@ -268,7 +283,7 @@ export default function HomePage() {
               ["You check and adjust", "Every plan is a suggestion. Confirm prices, hours and bookings with the provider, then ask follow-up questions in Ask."],
             ].map(([title, body], i) => (
               <li key={title} className="relative flex gap-4 md:block">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-signal font-display text-lg font-bold">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-signal font-display text-lg font-bold text-night shadow-[0_0_24px_-6px_rgba(255,197,51,0.8)]">
                   {i + 1}
                 </span>
                 <div className="md:mt-4">
@@ -287,27 +302,13 @@ export default function HomePage() {
 function PlanningProgress({ seconds, onDark = true }: { seconds: number; onDark?: boolean }) {
   return (
     <div className="min-w-0 flex-1" role="status" aria-live="polite">
-      <div className={cn("h-1 w-full overflow-hidden rounded-full sm:max-w-xs", onDark ? "bg-paper/15" : "bg-chart")}>
+      <div className={cn("h-1 w-full overflow-hidden rounded-full sm:max-w-xs", "bg-white/10")}>
         <div className="h-full w-2/5 animate-route-progress rounded-full bg-signal" />
       </div>
-      <p className={cn("mt-2 text-sm", onDark ? "text-paper/75" : "text-muted")}>
+      <p className={cn("mt-2 text-sm", onDark ? "text-ink/70" : "text-muted")}>
         {progressMessage(seconds)} <span className="tabular-nums">({seconds}s)</span>
       </p>
     </div>
-  );
-}
-
-/** Faint dotted routes behind the hero, echoing the wordmark. Decorative only. */
-function RouteBackdrop() {
-  return (
-    <svg aria-hidden className="pointer-events-none absolute inset-0 -z-10 h-full w-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 700">
-      <g fill="none" stroke="#FFFFFF" strokeOpacity="0.09" strokeWidth="2" strokeDasharray="2 10" strokeLinecap="round">
-        <path d="M-40 560 C 220 420, 360 640, 600 470 S 980 300, 1260 380" />
-        <path d="M-40 160 C 180 260, 420 60, 640 150 S 1000 260, 1260 90" />
-      </g>
-      <circle cx="1060" cy="333" r="6" fill="#FFC533" fillOpacity="0.55" />
-      <circle cx="150" cy="214" r="4" fill="#FFFFFF" fillOpacity="0.25" />
-    </svg>
   );
 }
 
@@ -327,7 +328,7 @@ function StructuredForm({
   elapsed: number;
 }) {
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-[22px] border border-line bg-paper p-5 text-ink shadow-[0_12px_40px_-12px_rgba(20,33,61,0.25)] sm:grid-cols-2 sm:p-6">
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-[24px] border border-white/[0.12] bg-[#0B1226]/75 p-5 text-ink shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:grid-cols-2 sm:p-6">
       <label className="block">
         <span className="field-label">Leaving from</span>
         <input className="field" required minLength={2} maxLength={120} value={form.from} disabled={busy}
