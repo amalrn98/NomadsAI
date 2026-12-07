@@ -2,14 +2,22 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, MapPin, Square, X } from "lucide-react";
+import { MapPin, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { Composer } from "@/components/Composer";
 import { Markdown } from "@/components/Markdown";
 import { RouteGlyph } from "@/components/Wordmark";
 import { API_BASE, friendlyStatus, warmBackend } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Message = { id: string; role: "user" | "assistant"; content: string; failed?: boolean };
+
+const QUESTION_PLACEHOLDERS = [
+  "Ask a travel question",
+  "Is five days enough for Rome?",
+  "What should I pack for Iceland in March?",
+  "How do I get from Tokyo to Kyoto?",
+];
 
 const SUGGESTIONS = [
   "What should I pack for Iceland in October?",
@@ -59,13 +67,6 @@ function Chat() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  function resizeInput() {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }
-
   function updateAssistant(id: string, change: (m: Message) => Message) {
     setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)));
   }
@@ -82,7 +83,6 @@ function Chat() {
 
     setMessages((prev) => [...prev, user, { id: assistantId, role: "assistant", content: "" }]);
     setInput("");
-    requestAnimationFrame(resizeInput);
     setStreaming(true);
 
     const controller = new AbortController();
@@ -142,6 +142,10 @@ function Chat() {
 
   return (
     <AppShell fullHeight footer={false}>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(55%_45%_at_85%_0%,rgba(69,44,140,0.35),transparent),radial-gradient(45%_40%_at_0%_100%,rgba(19,40,110,0.4),transparent)]"
+      />
       <div className="mx-auto flex h-full max-w-3xl flex-col px-4 sm:px-6">
         <div ref={scrollRef} className="flex-1 overflow-y-auto py-6" aria-live="polite" aria-busy={streaming}>
           {empty ? (
@@ -171,7 +175,7 @@ function Chat() {
                 <li key={m.id} className={cn("flex gap-3", m.role === "user" && "justify-end")}>
                   {m.role === "assistant" && <RouteGlyph className="mt-0.5 h-7 w-7 shrink-0" />}
                   {m.role === "user" ? (
-                    <div className="max-w-[85%] whitespace-pre-wrap rounded-panel rounded-br-md bg-ink px-4 py-2.5 text-paper">
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-panel rounded-br-md border border-signal/25 bg-signal/10 px-4 py-2.5 text-ink">
                       <span className="sr-only">You: </span>
                       {m.content}
                     </div>
@@ -194,7 +198,7 @@ function Chat() {
           )}
         </div>
 
-        <div className="border-t border-line-soft bg-chart pb-3 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+        <div className="pb-3 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           {destination && (
             <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-signal-wash py-1 pl-3 pr-1 text-sm font-medium">
               <MapPin className="h-3.5 w-3.5" aria-hidden />
@@ -214,49 +218,23 @@ function Chat() {
               e.preventDefault();
               send(input);
             }}
-            className="flex items-end gap-2 rounded-panel border border-line bg-paper p-2 focus-within:border-ink"
           >
-            <label htmlFor="chat-input" className="sr-only">
-              Message
-            </label>
-            <textarea
+            <Composer
               ref={inputRef}
               id="chat-input"
-              rows={1}
+              label="Message"
+              size="md"
               value={input}
+              onChange={setInput}
+              onSubmit={() => send(input)}
+              placeholders={destination ? [`Ask about ${destination}`] : QUESTION_PLACEHOLDERS}
+              busy={streaming}
+              onStop={() => abortRef.current?.abort()}
               maxLength={MAX_INPUT}
-              onChange={(e) => {
-                setInput(e.target.value);
-                resizeInput();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send(input);
-                }
-              }}
-              placeholder={destination ? `Ask about ${destination}` : "Ask a travel question"}
-              className="max-h-[200px] min-h-[2.75rem] flex-1 resize-none bg-transparent px-3 py-2.5 leading-relaxed focus:outline-none"
+              minRows={1}
+              maxRows={7}
+              submitLabel="Send"
             />
-            {streaming ? (
-              <button
-                type="button"
-                onClick={() => abortRef.current?.abort()}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-paper hover:bg-ink-soft"
-                aria-label="Stop the reply"
-              >
-                <Square className="h-4 w-4 fill-current" aria-hidden />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-signal text-ink hover:bg-signal-deep disabled:opacity-40"
-                aria-label="Send"
-              >
-                <ArrowUp className="h-5 w-5" aria-hidden />
-              </button>
-            )}
           </form>
           <p className="mt-2 hidden text-xs text-muted sm:block">
             Enter to send, Shift and Enter for a new line. Conversations are not saved.

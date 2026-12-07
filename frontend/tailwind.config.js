@@ -4,15 +4,17 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // NomadsAI tokens. Signal is a fill colour and always carries ink text.
-        ink: { DEFAULT: "#14213D", soft: "#24345A" },
-        chart: "#EEF3F6",
-        paper: "#FFFFFF",
-        signal: { DEFAULT: "#FFC533", deep: "#E5A800", wash: "#FFF4D1" },
-        line: { DEFAULT: "#C9D3DC", soft: "#DDE5EB" },
-        muted: "#51606F",
-        danger: { DEFAULT: "#B42318", wash: "#FDECEA" },
-        ok: { DEFAULT: "#1E6B47", wash: "#E5F4EC" },
+        // NomadsAI tokens, dark theme. "ink" is the text colour and "paper" the raised surface;
+        // "chart" is the page. Signal is a fill colour and always carries night text.
+        ink: { DEFAULT: "#EAF0FA", soft: "#C3CDDF" },
+        chart: "#060912",
+        night: "#060912",
+        paper: "#0D1322",
+        signal: { DEFAULT: "#FFC533", deep: "#E5A800", wash: "#2A2310" },
+        line: { DEFAULT: "#2A3550", soft: "#19213A" },
+        muted: "#93A0B8",
+        danger: { DEFAULT: "#FF7B6B", wash: "#2B1214" },
+        ok: { DEFAULT: "#5FD49A", wash: "#0D261B" },
       },
       fontFamily: {
         display: ['"Bricolage Grotesque Variable"', "ui-sans-serif", "system-ui", "sans-serif"],

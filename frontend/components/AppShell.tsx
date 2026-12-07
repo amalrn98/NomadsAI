@@ -23,9 +23,12 @@ export function AppShell({
   children,
   footer = true,
   fullHeight = false,
+  overlay = false,
 }: {
   children: ReactNode;
   footer?: boolean;
+  /** Let the first section run under the translucent header (pages with an animated hero). */
+  overlay?: boolean;
   /** Fill the viewport (chat). Removes page padding so the child can manage scrolling. */
   fullHeight?: boolean;
 }) {
@@ -41,7 +44,12 @@ export function AppShell({
         Skip to content
       </a>
 
-      <header className="no-print sticky top-0 z-40 border-b border-line-soft bg-chart/90 backdrop-blur-md">
+      <header
+        className={cn(
+          "no-print sticky top-0 z-40 border-b backdrop-blur-md",
+          overlay ? "border-white/[0.06] bg-night/40" : "border-line-soft bg-chart/80",
+        )}
+      >
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" aria-label="NomadsAI home" className="rounded-lg">
             <Wordmark />
@@ -57,7 +65,7 @@ export function AppShell({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-full px-4 py-2 text-[0.95rem] font-semibold transition-colors",
-                    active ? "bg-ink text-paper" : "text-ink/75 hover:bg-ink/5 hover:text-ink",
+                    active ? "bg-white/10 text-ink" : "text-ink/70 hover:bg-white/5 hover:text-ink",
                   )}
                 >
                   {label}
@@ -71,15 +79,18 @@ export function AppShell({
               <Link
                 href="/account"
                 aria-current={isAccountPath(pathname) ? "page" : undefined}
-                className="hidden items-center gap-2 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm font-semibold hover:border-ink md:inline-flex"
+                className={cn(
+                  "hidden items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold md:inline-flex",
+                  "border-white/15 bg-white/[0.04] hover:border-white/40",
+                )}
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-xs font-bold uppercase">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-xs font-bold uppercase text-night">
                   {(session.user.email || "?").charAt(0)}
                 </span>
                 Account
               </Link>
             ) : (
-              <ButtonLink href="/auth" variant="dark" size="sm" className={cn(!ready && "invisible")}>
+              <ButtonLink href="/auth" variant="primary" size="sm" className={cn(!ready && "invisible")}>
                 Sign in
               </ButtonLink>
             )}
@@ -87,7 +98,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main id="main" className={cn("flex-1", fullHeight && "min-h-0")}>
+      <main id="main" className={cn("flex-1", fullHeight && "min-h-0", overlay && "-mt-16")}>
         {children}
       </main>
 
@@ -97,7 +108,7 @@ export function AppShell({
       <nav
         aria-label="Main"
         className={cn(
-          "no-print z-40 border-t border-line bg-paper md:hidden",
+          "no-print z-40 border-t border-white/[0.06] bg-night/85 backdrop-blur-md md:hidden",
           fullHeight ? "" : "fixed inset-x-0 bottom-0",
         )}
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -116,7 +127,7 @@ export function AppShell({
                     <span
                       className={cn(
                         "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-                        active ? "bg-signal text-ink" : "text-muted",
+                        active ? "bg-signal text-night" : "text-muted",
                       )}
                     >
                       <Icon className="h-5 w-5" aria-hidden />

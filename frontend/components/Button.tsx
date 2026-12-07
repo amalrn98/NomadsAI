@@ -10,7 +10,7 @@ const base =
   "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-signal text-ink hover:bg-signal-deep",
+  primary: "bg-signal text-night hover:bg-signal-deep",
   dark: "bg-ink text-paper hover:bg-ink-soft",
   outline: "border border-ink/25 bg-paper text-ink hover:border-ink hover:bg-chart",
   ghost: "text-ink hover:bg-ink/5",
