@@ -1,3 +1,5 @@
+import { storageGet, storageSet } from "@/lib/storage";
+
 export type PlanSource = {
   title: string;
   url: string;
@@ -48,23 +50,101 @@ export type StoredPlan = { plan: TravelPlan; brief?: string; createdAt: string }
 // Key kept from the previous release so a plan generated before an update still opens.
 const STORAGE_KEY = "travelPlanData";
 
-export function savePlan(plan: TravelPlan, brief?: string) {
+const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+const optStr = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Coerce an untrusted plan (from localStorage or an older release) into the
+ * shape the UI renders, so a missing or mistyped field shows as empty instead
+ * of throwing. Returns null when there is nothing usable.
+ */
+export function normalizePlan(input: unknown): TravelPlan | null {
+  if (!isObj(input) || !Array.isArray(input.itinerary)) return null;
+  const itinerary: PlanDay[] = input.itinerary.filter(isObj).map((d, i) => {
+    const n = Math.trunc(Number(d.day));
+    return {
+      day: Number.isFinite(n) && n > 0 ? n : i + 1,
+      title: optStr(d.title),
+      theme: optStr(d.theme),
+      activities: strList(d.activities),
+      highlights: strList(d.highlights),
+      cultural_insight: optStr(d.cultural_insight),
+      local_secrets: optStr(d.local_secrets),
+      travel_tips: optStr(d.travel_tips),
+    };
+  });
+  if (itinerary.length === 0) return null;
+  const total = Math.trunc(Number(input.total_days));
+  const travelers = Math.trunc(Number(input.travelers));
+  const freshness = new Set(["unverified", "recent_unverified", "stale"]);
+  const sources: PlanSource[] = (Array.isArray(input.sources) ? input.sources : []).filter(isObj).flatMap((s) =>
+    typeof s.url === "string"
+      ? [
+          {
+            title: str(s.title, s.url),
+            url: s.url,
+            snippet: optStr(s.snippet) ?? undefined,
+            retrieved_at: optStr(s.retrieved_at) ?? undefined,
+            published_at: optStr(s.published_at),
+            freshness_status: freshness.has(s.freshness_status as string)
+              ? (s.freshness_status as PlanSource["freshness_status"])
+              : "unverified",
+            verified: false,
+          },
+        ]
+      : [],
+  );
+  return {
+    summary: str(input.summary),
+    itinerary,
+    highlights: strList(input.highlights),
+    estimated_budget: str(input.estimated_budget, "Not estimated"),
+    cultural_insights: str(input.cultural_insights),
+    local_recommendations: str(input.local_recommendations),
+    travel_tips: str(input.travel_tips),
+    ai_provider: str(input.ai_provider),
+    from_city: str(input.from_city),
+    destination: str(input.destination, "Your trip"),
+    total_days: Number.isFinite(total) && total > 0 ? total : itinerary.length,
+    departure_date: optStr(input.departure_date),
+    return_date: optStr(input.return_date),
+    travelers: Number.isFinite(travelers) && travelers > 0 ? travelers : null,
+    budget_tier: optStr(input.budget_tier),
+    interests: strList(input.interests),
+    data_status: optStr(input.data_status) ?? undefined,
+    verified: input.verified === true,
+    retrieved_at: optStr(input.retrieved_at),
+    sources,
+    data_notice: optStr(input.data_notice) ?? undefined,
+  };
+}
+
+/** Save a plan. Returns false when the browser refuses storage (private mode, quota). */
+export function savePlan(plan: TravelPlan, brief?: string): boolean {
   const stored: StoredPlan = { plan, brief, createdAt: new Date().toISOString() };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+  return storageSet("local", STORAGE_KEY, JSON.stringify(stored));
 }
 
 export function loadPlan(): StoredPlan | null {
-  const raw = localStorage.getItem(STORAGE_KEY);
+  const raw = storageGet("local", STORAGE_KEY);
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
+    if (!isObj(parsed)) return null;
     // Older releases stored the bare plan object.
-    if (parsed && Array.isArray(parsed.itinerary)) return { plan: parsed, createdAt: "" };
-    if (parsed?.plan && Array.isArray(parsed.plan.itinerary)) return parsed as StoredPlan;
+    const wrapped = isObj(parsed.plan);
+    const plan = normalizePlan(wrapped ? parsed.plan : parsed);
+    if (!plan) return null;
+    return {
+      plan,
+      brief: wrapped ? (optStr(parsed.brief) ?? undefined) : undefined,
+      createdAt: wrapped ? str(parsed.createdAt) : "",
+    };
   } catch {
-    /* fall through */
+    return null;
   }
-  return null;
 }
 
 const SLOT = /^(morning|late morning|midday|lunch|afternoon|late afternoon|evening|night|dinner|breakfast|\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*[:\-–]\s*/i;

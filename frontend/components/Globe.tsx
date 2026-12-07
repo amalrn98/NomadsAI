@@ -285,7 +285,13 @@ export function Globe({ className, labels = true }: { className?: string; labels
           yaw += dt * 0.12;
         }
       }
-      draw();
+      try {
+        draw();
+      } catch {
+        // A drawing failure must not throw every frame; leave the last frame on screen.
+        frame = 0;
+        return;
+      }
       frame = visible ? requestAnimationFrame(tick) : 0;
     }
 
@@ -305,7 +311,11 @@ export function Globe({ className, labels = true }: { className?: string; labels
       velocity = 0;
       lastX = e.clientX;
       lastY = e.clientY;
-      canvas!.setPointerCapture(e.pointerId);
+      try {
+        canvas!.setPointerCapture(e.pointerId);
+      } catch {
+        /* pointer already released */
+      }
     }
     function onMove(e: PointerEvent) {
       if (!dragging) return;
@@ -325,14 +335,14 @@ export function Globe({ className, labels = true }: { className?: string; labels
       if (canvas!.hasPointerCapture(e.pointerId)) canvas!.releasePointerCapture(e.pointerId);
     }
 
-    const ro = new ResizeObserver(resize);
-    ro.observe(wrap);
-    const io = new IntersectionObserver(([entry]) => {
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
+    ro?.observe(wrap);
+    const io = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting && document.visibilityState === "visible";
       if (visible) start();
       else stop();
     });
-    io.observe(wrap);
+    io?.observe(wrap);
     const onVisibility = () => {
       visible = document.visibilityState === "visible";
       if (visible) start();
@@ -350,8 +360,8 @@ export function Globe({ className, labels = true }: { className?: string; labels
 
     return () => {
       stop();
-      ro.disconnect();
-      io.disconnect();
+      ro?.disconnect();
+      io?.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);

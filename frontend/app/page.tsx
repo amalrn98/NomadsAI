@@ -12,6 +12,7 @@ import { ShaderBackdrop } from "@/components/ShaderBackdrop";
 import { Notice } from "@/components/Notice";
 import { ApiError, apiRequest, warmBackend } from "@/lib/api";
 import { savePlan, type TravelPlan } from "@/lib/plan";
+import { storageGet, storageSet } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 const DRAFT_KEY = "nomadsai:brief-draft";
@@ -83,7 +84,7 @@ export default function HomePage() {
 
   useEffect(() => {
     warmBackend();
-    const draft = sessionStorage.getItem(DRAFT_KEY);
+    const draft = storageGet("session", DRAFT_KEY);
     // Restore a draft after navigating back from a plan.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (draft) setBrief(draft);
@@ -98,7 +99,7 @@ export default function HomePage() {
 
   function updateBrief(value: string) {
     setBrief(value);
-    sessionStorage.setItem(DRAFT_KEY, value);
+    storageSet("session", DRAFT_KEY, value);
   }
 
   async function run(path: string, body: unknown, briefText?: string) {
@@ -108,7 +109,11 @@ export default function HomePage() {
     setBusy(true);
     try {
       const plan = await apiRequest<TravelPlan>(path, { body, timeoutMs: 180000 });
-      savePlan(plan, briefText);
+      if (!savePlan(plan, briefText)) {
+        setError("Your browser blocked saving the plan, so it can't be shown. Allow site storage or leave private browsing, then try again.");
+        setBusy(false);
+        return;
+      }
       router.push("/results");
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {

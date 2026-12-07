@@ -103,7 +103,13 @@ function Chat() {
       const handle = (event: string) => {
         const line = event.split("\n").find((l) => l.startsWith("data:"));
         if (!line) return;
-        const payload = JSON.parse(line.slice(5).trim());
+        let payload: { type?: string; content?: unknown; error?: string } | null = null;
+        try {
+          payload = JSON.parse(line.slice(5).trim());
+        } catch {
+          return; // Skip a malformed event rather than dropping the whole reply.
+        }
+        if (!payload) return;
         if (payload.type === "content" && typeof payload.content === "string") {
           updateAssistant(assistantId, (m) => ({ ...m, content: m.content + payload.content }));
         } else if (payload.type === "error") {
