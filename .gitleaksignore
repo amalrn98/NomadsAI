@@ -1,1 +1,10 @@
+# Findings reviewed and accepted. Format: commit:path:rule:line
+# Add an entry only after the secret is revoked or shown to be a false positive,
+# and record why in SECURITY.md. Never add a live credential here.
+
+# Synthetic digest idempotency test key, not a credential.
 d25004852a43ceda4b9ebe1942ea526634b4f0ba:backend/tests/test_digest.py:generic-api-key:299
+# NVIDIA NIM key committed on 2025-08-17 and removed in the next commits. Must stay revoked.
+86222218649ce07ccc60feb1796dbfdf8603d076:backend/app/services/llm_client.py:generic-api-key:12
+# CHANGELOG text "Free API keys," matched the generic rule; not a secret.
+32dcd2ad2c8733f74b400e389b789c277aaa20e5:CHANGELOG.md:generic-api-key:50

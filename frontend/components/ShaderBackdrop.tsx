@@ -87,6 +87,30 @@ export function ShaderBackdrop({ className, intensity = 1 }: { className?: strin
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // Any failure here leaves the CSS gradient in place; the backdrop is decoration.
+    try {
+      return setup(canvas, intensity);
+    } catch {
+      return;
+    }
+  }, [intensity]);
+
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 -z-10 overflow-hidden",
+        // Shown until WebGL draws, and kept if it never does.
+        "bg-[radial-gradient(60%_50%_at_75%_30%,rgba(69,44,140,0.55),transparent),radial-gradient(50%_40%_at_20%_20%,rgba(19,34,87,0.8),transparent)] bg-night",
+        className,
+      )}
+    >
+      <canvas ref={canvasRef} className="h-full w-full opacity-0 transition-opacity duration-1000 data-[ready=true]:opacity-100" />
+    </div>
+  );
+}
+
+function setup(canvas: HTMLCanvasElement, intensity: number): (() => void) | undefined {
     const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false, powerPreference: "low-power" });
     if (!gl) return;
 
@@ -141,11 +165,11 @@ export function ShaderBackdrop({ className, intensity = 1 }: { className?: strin
 
     function tick(now: number) {
       render((now - started) / 1000 + 18);
-      frame = visible ? requestAnimationFrame(tick) : 0;
+      frame = visible && !lost ? requestAnimationFrame(tick) : 0;
     }
 
     function start() {
-      if (reduce || frame) return;
+      if (reduce || frame || lost) return;
       frame = requestAnimationFrame(tick);
     }
     function stop() {
@@ -160,16 +184,30 @@ export function ShaderBackdrop({ className, intensity = 1 }: { className?: strin
       mouse.ty = 1 - (e.clientY - rect.top) / rect.height;
     }
 
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-    const io = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting && document.visibilityState === "visible";
-      if (visible) start();
-      else stop();
-    });
-    io.observe(canvas);
+    // The GPU can drop the context (driver reset, too many tabs). Stop drawing and fall back to the gradient.
+    let lost = false;
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      lost = true;
+      stop();
+      canvas.dataset.ready = "false";
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => !lost && resize());
+    ro?.observe(canvas);
+    const io =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting && document.visibilityState === "visible";
+            if (visible) start();
+            else stop();
+          });
+    io?.observe(canvas);
     const onVisibility = () => {
       visible = document.visibilityState === "visible";
+      if (lost) return;
       if (visible) start();
       else stop();
     };
@@ -182,25 +220,11 @@ export function ShaderBackdrop({ className, intensity = 1 }: { className?: strin
 
     return () => {
       stop();
-      ro.disconnect();
-      io.disconnect();
+      ro?.disconnect();
+      io?.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pointermove", onPointer);
+      canvas.removeEventListener("webglcontextlost", onLost);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [intensity]);
-
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute inset-0 -z-10 overflow-hidden",
-        // Shown until WebGL draws, and kept if it never does.
-        "bg-[radial-gradient(60%_50%_at_75%_30%,rgba(69,44,140,0.55),transparent),radial-gradient(50%_40%_at_20%_20%,rgba(19,34,87,0.8),transparent)] bg-night",
-        className,
-      )}
-    >
-      <canvas ref={canvasRef} className="h-full w-full opacity-0 transition-opacity duration-1000 data-[ready=true]:opacity-100" />
-    </div>
-  );
 }

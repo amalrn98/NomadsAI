@@ -1,21 +1,9 @@
-# Narrow, commit-scoped exceptions for reviewed historical findings.
+# Gitleaks configuration: the default rules, unchanged.
+#
+# Known historical findings are listed by fingerprint in .gitleaksignore.
+# Fingerprints are the only allowlist that gitleaks 8.24 (used by
+# gitleaks-action v3) honours for full-history scans; the commit/path
+# [[allowlists]] that used to be here did not suppress anything, which is why
+# the weekly scheduled scan kept failing while PR scans passed.
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "Revoked credential in its original historical source"
-condition = "AND"
-commits = ["86222218649ce07ccc60feb1796dbfdf8603d076"]
-paths = ['backend/app/services/llm_client\.py$']
-
-[[allowlists]]
-description = "Non-secret match in its original historical documentation"
-condition = "AND"
-commits = ["32dcd2ad2c8733f74b400e389b789c277aaa20e5"]
-paths = ['CHANGELOG\.md$']
-regexTarget = "line"
-regexes = ['Integration[*][*]: Free API keys,']
-
-[[allowlists]]
-description = "Synthetic digest idempotency test key, not a credential"
-fingerprints = ["d25004852a43ceda4b9ebe1942ea526634b4f0ba:backend/tests/test_digest.py:generic-api-key:299"]

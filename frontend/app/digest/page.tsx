@@ -6,6 +6,7 @@ import { Button, ButtonLink } from "@/components/Button";
 import { Notice } from "@/components/Notice";
 import { API_BASE } from "@/lib/api";
 import { useSession } from "@/lib/useSession";
+import { storageGet, storageRemove, storageSet } from "@/lib/storage";
 
 const IDEMPOTENCY_STORAGE_KEY = "nomadsai:digest:idempotency";
 const REGIONS = ["Europe", "Asia", "North America", "South America", "Africa", "Oceania", "Middle East"];
@@ -24,10 +25,10 @@ export default function DigestPage() {
   useEffect(() => {
     // Restore an unfinished request so a retry reuses its idempotency key and cannot send twice.
     try {
-      const stored = sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY);
+      const stored = storageGet("session", IDEMPOTENCY_STORAGE_KEY);
       if (!stored) return;
-      const parsed = JSON.parse(stored) as PendingDigest;
-      if (typeof parsed.key === "string" && typeof parsed.region === "string") {
+      const parsed = JSON.parse(stored) as PendingDigest | null;
+      if (parsed && typeof parsed.key === "string" && typeof parsed.region === "string") {
         /* eslint-disable react-hooks/set-state-in-effect */
         setPending(parsed);
         setRegion(parsed.region);
@@ -35,12 +36,12 @@ export default function DigestPage() {
         /* eslint-enable react-hooks/set-state-in-effect */
       }
     } catch {
-      sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+      storageRemove("session", IDEMPOTENCY_STORAGE_KEY);
     }
   }, []);
 
   function clearPending() {
-    sessionStorage.removeItem(IDEMPOTENCY_STORAGE_KEY);
+    storageRemove("session", IDEMPOTENCY_STORAGE_KEY);
     setPending(null);
   }
 
@@ -50,7 +51,7 @@ export default function DigestPage() {
     setStatus(null);
     setBusy(true);
     const request = pending ?? { key: crypto.randomUUID(), region };
-    sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify(request));
+    storageSet("session", IDEMPOTENCY_STORAGE_KEY, JSON.stringify(request));
     setPending(request);
     try {
       const res = await fetch(`${API_BASE}/api/digest/send`, {
