@@ -2,14 +2,22 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowUp, MapPin, Square, X } from "lucide-react";
+import { MapPin, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { Composer } from "@/components/Composer";
 import { Markdown } from "@/components/Markdown";
 import { RouteGlyph } from "@/components/Wordmark";
 import { API_BASE, friendlyStatus, warmBackend } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Message = { id: string; role: "user" | "assistant"; content: string; failed?: boolean };
+
+const QUESTION_PLACEHOLDERS = [
+  "Ask a travel question",
+  "Is five days enough for Rome?",
+  "What should I pack for Iceland in March?",
+  "How do I get from Tokyo to Kyoto?",
+];
 
 const SUGGESTIONS = [
   "What should I pack for Iceland in October?",
@@ -59,13 +67,6 @@ function Chat() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  function resizeInput() {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }
-
   function updateAssistant(id: string, change: (m: Message) => Message) {
     setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)));
   }
@@ -82,7 +83,6 @@ function Chat() {
 
     setMessages((prev) => [...prev, user, { id: assistantId, role: "assistant", content: "" }]);
     setInput("");
-    requestAnimationFrame(resizeInput);
     setStreaming(true);
 
     const controller = new AbortController();
@@ -214,49 +214,23 @@ function Chat() {
               e.preventDefault();
               send(input);
             }}
-            className="flex items-end gap-2 rounded-panel border border-line bg-paper p-2 focus-within:border-ink"
           >
-            <label htmlFor="chat-input" className="sr-only">
-              Message
-            </label>
-            <textarea
+            <Composer
               ref={inputRef}
               id="chat-input"
-              rows={1}
+              label="Message"
+              size="md"
               value={input}
+              onChange={setInput}
+              onSubmit={() => send(input)}
+              placeholders={destination ? [`Ask about ${destination}`] : QUESTION_PLACEHOLDERS}
+              busy={streaming}
+              onStop={() => abortRef.current?.abort()}
               maxLength={MAX_INPUT}
-              onChange={(e) => {
-                setInput(e.target.value);
-                resizeInput();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send(input);
-                }
-              }}
-              placeholder={destination ? `Ask about ${destination}` : "Ask a travel question"}
-              className="max-h-[200px] min-h-[2.75rem] flex-1 resize-none bg-transparent px-3 py-2.5 leading-relaxed focus:outline-none"
+              minRows={1}
+              maxRows={7}
+              submitLabel="Send"
             />
-            {streaming ? (
-              <button
-                type="button"
-                onClick={() => abortRef.current?.abort()}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-paper hover:bg-ink-soft"
-                aria-label="Stop the reply"
-              >
-                <Square className="h-4 w-4 fill-current" aria-hidden />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-signal text-ink hover:bg-signal-deep disabled:opacity-40"
-                aria-label="Send"
-              >
-                <ArrowUp className="h-5 w-5" aria-hidden />
-              </button>
-            )}
           </form>
           <p className="mt-2 hidden text-xs text-muted sm:block">
             Enter to send, Shift and Enter for a new line. Conversations are not saved.

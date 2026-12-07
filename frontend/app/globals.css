@@ -94,6 +94,12 @@
 }
 
 @media print {
+  /* Days reveal on scroll on screen; on paper they must all show. */
+  .print-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
   .no-print {
     display: none !important;
   }

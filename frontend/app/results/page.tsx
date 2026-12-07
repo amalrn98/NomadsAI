@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Copy, MessageCircle, Printer, Share2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { AppShell } from "@/components/AppShell";
 import { Button, ButtonLink } from "@/components/Button";
 import { Notice } from "@/components/Notice";
@@ -117,7 +118,7 @@ export default function ResultsPage() {
   });
 
   return (
-    <AppShell>
+    <AppShell tone="dark">
       {/* Trip header */}
       <header className="bg-ink text-paper">
         <div className="mx-auto max-w-6xl px-4 pb-10 pt-8 sm:px-6 md:pb-14 md:pt-12">
@@ -136,7 +137,7 @@ export default function ResultsPage() {
             ))}
             {plan.budget_tier && (
               <li className="rounded-full border border-paper/25 px-3 py-1 text-sm font-medium">
-                {plan.budget_tier.charAt(0).toUpperCase() + plan.budget_tier.slice(1)} budget
+                {budgetLabel(plan.budget_tier)}
               </li>
             )}
           </ul>
@@ -280,20 +281,44 @@ function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string
     day.travel_tips && { label: "Getting around", text: day.travel_tips },
   ].filter(Boolean) as { label: string; text: string }[];
 
+  // Reveal pattern adapted from the 21st.dev Timeline (https://21st.dev/@kuratlielia/components/timeline):
+  // the stop pops in when the day scrolls into view, then the route line draws toward the next day.
+  const reduce = useReducedMotion();
+  const [shown, setShown] = useState(false);
+
   return (
-    <li id={`day-${n}`} className="relative scroll-mt-32 pb-12 pl-14 last:pb-0 sm:pl-20">
+    <motion.li
+      id={`day-${n}`}
+      className="relative scroll-mt-32 pb-12 pl-14 last:pb-0 sm:pl-20"
+      onViewportEnter={() => setShown(true)}
+      viewport={{ once: true, amount: 0.15 }}
+    >
       {/* Route line and stop marker */}
       {!last && (
-        <span aria-hidden className="absolute bottom-0 left-[1.2rem] top-12 border-l-2 border-dashed border-line sm:left-[1.7rem]" />
+        <motion.span
+          aria-hidden
+          className="print-reveal absolute bottom-0 left-[1.2rem] top-12 origin-top border-l-2 border-dashed border-ink/25 sm:left-[1.7rem] sm:top-16"
+          initial={reduce ? false : { scaleY: 0 }}
+          animate={shown ? { scaleY: 1 } : undefined}
+          transition={{ type: "spring", visualDuration: 0.7, bounce: 0, delay: 0.15 }}
+        />
       )}
-      <span
+      <motion.span
         aria-hidden
-        className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold sm:h-14 sm:w-14 sm:text-2xl"
+        className="print-reveal absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full bg-signal font-display text-lg font-bold shadow-[0_0_0_6px_#EEF3F6] sm:h-14 sm:w-14 sm:text-2xl"
+        initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+        animate={shown ? { scale: 1, opacity: 1 } : undefined}
+        transition={{ type: "spring", visualDuration: 0.36, bounce: 0.32 }}
       >
         {n}
-      </span>
+      </motion.span>
 
-      <div className="pt-1 sm:pt-2">
+      <motion.div
+        className="print-reveal pt-1 sm:pt-2"
+        initial={reduce ? false : { opacity: 0, y: 12, filter: "blur(4px)" }}
+        animate={shown ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined}
+        transition={{ duration: 0.4, ease: [0.2, 0, 0, 1], delay: 0.05 }}
+      >
         <p className="text-sm font-semibold text-muted">{date ? `Day ${n}, ${date}` : `Day ${n}`}</p>
         <h3 className="mt-0.5 font-display text-2xl font-bold leading-tight sm:text-[1.75rem]">
           {day.title || day.theme || `Day ${n}`}
@@ -332,7 +357,13 @@ function DayStop({ day, n, date, last }: { day: PlanDay; n: number; date: string
             ))}
           </dl>
         )}
-      </div>
-    </li>
+      </motion.div>
+    </motion.li>
   );
+}
+
+/** "mid-range" -> "Mid-range budget"; "budget" -> "Budget" (not "Budget budget"). */
+function budgetLabel(tier: string): string {
+  const label = tier.charAt(0).toUpperCase() + tier.slice(1);
+  return /budget/i.test(tier) ? label : `${label} budget`;
 }

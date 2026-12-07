@@ -1,9 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/Button";
+import { Composer, ComposerChip } from "@/components/Composer";
 import { Notice } from "@/components/Notice";
 import { ApiError, apiRequest, warmBackend } from "@/lib/api";
 import { savePlan, type TravelPlan } from "@/lib/plan";
@@ -19,9 +22,35 @@ const EXAMPLES = [
   "Three days in Istanbul from Dubai next month, first time, interested in history and cafes.",
 ];
 
+// Rotate through the box while it is empty, so people see what a good brief looks like.
+const PLACEHOLDERS = [
+  "A week in Vietnam in February with two kids, beaches and street food…",
+  "Four days in Mexico City for a food-obsessed couple…",
+  "A slow fortnight in Japan by train, no early starts…",
+  "A weekend in Jaipur with my parents, easy pace…",
+  "Ten days in Portugal on a student budget…",
+];
+
+// Quick details that append a sentence starter to the brief.
+const DETAILS: [string, string][] = [
+  ["When", "We are going in "],
+  ["Who", "Travelling with "],
+  ["Budget", "Our budget is "],
+  ["Pace", "We prefer a pace that is "],
+];
+
 const INTERESTS = ["Food", "History", "Art", "Nature", "Nightlife", "Shopping", "Architecture", "Beaches", "Hiking", "Family"];
 
 type Mode = "brief" | "form";
+type FormState = {
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+  travelers: number;
+  budget: string;
+  interests: string[];
+};
 
 function progressMessage(seconds: number) {
   if (seconds < 8) return "Reading your brief";
@@ -40,14 +69,14 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
 
   // Structured form state.
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<FormState>({
     from: "",
     to: "",
     start: "",
     end: "",
     travelers: 2,
     budget: "moderate",
-    interests: ["Food", "History"] as string[],
+    interests: ["Food", "History"],
   });
 
   useEffect(() => {
@@ -120,160 +149,95 @@ export default function HomePage() {
 
   const today = new Date().toISOString().slice(0, 10);
 
+  function addDetail(starter: string) {
+    const base = brief.trimEnd();
+    const next = (base ? `${base}${/[.!?]$/.test(base) ? "" : "."} ` : "") + starter;
+    updateBrief(next.slice(0, MAX_BRIEF));
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
+
   return (
-    <AppShell>
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6 md:pt-16">
-        <div className="max-w-3xl">
-          <h1 className="text-display-xl font-bold">Where to, and for how long?</h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-            Describe the trip the way you would tell a friend. Google Gemini reads it and drafts a
-            day-by-day plan you can check, share and refine.
+    <AppShell tone="dark">
+      <section className="relative isolate overflow-hidden bg-ink text-paper">
+        <RouteBackdrop />
+        <div className="relative mx-auto max-w-3xl px-4 pb-14 pt-12 sm:px-6 md:pb-20 md:pt-20">
+          <h1 className="text-center text-display-xl font-bold">Where to, and for how long?</h1>
+          <p className="mx-auto mt-5 max-w-xl text-center text-lg leading-relaxed text-paper/75">
+            Describe the trip the way you would tell a friend. Google Gemini drafts a day-by-day plan you can check,
+            share and refine.
           </p>
-        </div>
 
-        <div className="mt-8 max-w-3xl">
-          <div role="tablist" aria-label="How to describe your trip" className="mb-3 inline-flex rounded-full bg-ink/5 p-1 text-sm font-semibold">
-            {(["brief", "form"] as Mode[]).map((m) => (
-              <button
-                key={m}
-                role="tab"
-                type="button"
-                aria-selected={mode === m}
-                disabled={busy}
-                onClick={() => {
-                  setMode(m);
-                  setError(null);
-                  setClarify(null);
-                }}
-                className={cn(
-                  "rounded-full px-4 py-1.5 transition-colors",
-                  mode === m ? "bg-paper text-ink shadow-sm" : "text-muted hover:text-ink",
-                )}
-              >
-                {m === "brief" ? "In my own words" : "Use a form"}
-              </button>
-            ))}
-          </div>
+          <div className="mt-9">
+            {mode === "brief" ? (
+              <form onSubmit={submitBrief}>
+                <Composer
+                  ref={textareaRef}
+                  id="brief"
+                  label="Describe your trip"
+                  value={brief}
+                  onChange={updateBrief}
+                  onSubmit={() => submitBrief()}
+                  placeholders={PLACEHOLDERS}
+                  busy={busy}
+                  maxLength={MAX_BRIEF}
+                  minRows={3}
+                  submitLabel="Plan my trip"
+                  describedBy="brief-help"
+                  toolbar={
+                    <>
+                      {DETAILS.map(([label, starter]) => (
+                        <ComposerChip key={label} disabled={busy} onClick={() => addDetail(starter)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
+                          {label}
+                        </ComposerChip>
+                      ))}
+                    </>
+                  }
+                />
+              </form>
+            ) : (
+              <StructuredForm form={form} setForm={setForm} busy={busy} today={today} onSubmit={submitForm} elapsed={elapsed} />
+            )}
 
-          {mode === "brief" ? (
-            <form onSubmit={submitBrief} className="rounded-panel border border-line bg-paper shadow-[0_1px_0_#C9D3DC]">
-              <label htmlFor="brief" className="sr-only">
-                Describe your trip
-              </label>
-              <textarea
-                ref={textareaRef}
-                id="brief"
-                value={brief}
-                onChange={(e) => updateBrief(e.target.value.slice(0, MAX_BRIEF))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submitBrief();
-                }}
-                disabled={busy}
-                rows={5}
-                placeholder="For example: a week in Vietnam in February with two kids. We want beaches and street food, and want to avoid long bus rides."
-                className="block w-full resize-none rounded-t-panel bg-transparent px-5 pb-3 pt-5 text-lg leading-relaxed text-ink placeholder:text-muted/70 focus:outline-none disabled:text-muted sm:px-6 sm:pt-6"
-                aria-describedby="brief-help"
-              />
-              <div className="flex flex-col gap-3 border-t border-line-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                {busy ? (
-                  <PlanningProgress seconds={elapsed} />
-                ) : (
-                  <p id="brief-help" className="text-sm text-muted">
-                    Include the place and trip length. Dates, budget and who is coming help.
-                  </p>
-                )}
-                <Button type="submit" size="lg" loading={busy} className="shrink-0">
-                  {busy ? "Planning" : "Plan my trip"}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={submitForm} className="grid gap-4 rounded-panel border border-line bg-paper p-5 sm:grid-cols-2 sm:p-6">
-              <label className="block">
-                <span className="field-label">Leaving from</span>
-                <input className="field" required minLength={2} maxLength={120} value={form.from} disabled={busy}
-                  onChange={(e) => setForm({ ...form, from: e.target.value })} placeholder="Kochi" autoComplete="address-level2" />
-              </label>
-              <label className="block">
-                <span className="field-label">Going to</span>
-                <input className="field" required minLength={2} maxLength={120} value={form.to} disabled={busy}
-                  onChange={(e) => setForm({ ...form, to: e.target.value })} placeholder="Kyoto" />
-              </label>
-              <label className="block">
-                <span className="field-label">Departure</span>
-                <input className="field" type="date" required min={today} value={form.start} disabled={busy}
-                  onChange={(e) => setForm({ ...form, start: e.target.value, end: form.end && form.end < e.target.value ? e.target.value : form.end })} />
-              </label>
-              <label className="block">
-                <span className="field-label">Return</span>
-                <input className="field" type="date" required min={form.start || today} value={form.end} disabled={busy}
-                  onChange={(e) => setForm({ ...form, end: e.target.value })} />
-              </label>
-              <label className="block">
-                <span className="field-label">Travelers</span>
-                <select className="field" value={form.travelers} disabled={busy}
-                  onChange={(e) => setForm({ ...form, travelers: Number(e.target.value) })}>
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>{n === 1 ? "Just me" : `${n} people`}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="field-label">Budget</span>
-                <select className="field" value={form.budget} disabled={busy}
-                  onChange={(e) => setForm({ ...form, budget: e.target.value })}>
-                  <option value="budget">Budget</option>
-                  <option value="moderate">Moderate</option>
-                  <option value="premium">Premium</option>
-                  <option value="luxury">Luxury</option>
-                </select>
-              </label>
-              <fieldset className="sm:col-span-2">
-                <legend className="field-label">Interests</legend>
-                <div className="flex flex-wrap gap-2">
-                  {INTERESTS.map((interest) => {
-                    const on = form.interests.includes(interest);
-                    return (
-                      <button
-                        key={interest}
-                        type="button"
-                        aria-pressed={on}
-                        disabled={busy}
-                        onClick={() =>
-                          setForm({
-                            ...form,
-                            interests: on ? form.interests.filter((i) => i !== interest) : [...form.interests, interest].slice(0, 10),
-                          })
-                        }
-                        className={cn(
-                          "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
-                          on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink hover:border-ink/50",
-                        )}
-                      >
-                        {interest}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-              <div className="flex flex-col gap-3 border-t border-line-soft pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
-                {busy ? <PlanningProgress seconds={elapsed} /> : <span className="text-sm text-muted">All fields are required.</span>}
-                <Button type="submit" size="lg" loading={busy}>
-                  {busy ? "Planning" : "Plan my trip"}
-                </Button>
-              </div>
-            </form>
-          )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm text-paper/70">
+              {busy && mode === "brief" ? (
+                <PlanningProgress seconds={elapsed} />
+              ) : (
+                <p id="brief-help">
+                  {mode === "brief"
+                    ? "Include the place and trip length. Dates, budget and who is coming help."
+                    : "Prefer to type it out?"}
+                </p>
+              )}
+              {!busy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === "brief" ? "form" : "brief");
+                    setError(null);
+                    setClarify(null);
+                  }}
+                  className="font-semibold text-paper underline decoration-paper/40 underline-offset-4 hover:decoration-signal"
+                >
+                  {mode === "brief" ? "Use a form instead" : "Describe it in my own words"}
+                </button>
+              )}
+            </div>
 
-          <div aria-live="polite" className="mt-3 space-y-3">
-            {clarify && <Notice title="One more detail">{clarify}</Notice>}
-            {error && <Notice tone="error">{error}</Notice>}
+            <div aria-live="polite" className="mt-3 space-y-3">
+              {clarify && <Notice title="One more detail">{clarify}</Notice>}
+              {error && <Notice tone="error">{error}</Notice>}
+            </div>
           </div>
 
           {mode === "brief" && !busy && (
-            <div className="mt-6">
-              <p className="text-sm font-semibold">Start from an example</p>
-              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="mt-10">
+              <p className="text-center text-sm font-semibold text-paper/70">Or start from one of these</p>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                 {EXAMPLES.map((example) => (
                   <li key={example}>
                     <button
@@ -282,7 +246,7 @@ export default function HomePage() {
                         updateBrief(example);
                         textareaRef.current?.focus();
                       }}
-                      className="h-full w-full rounded-field border border-line-soft bg-paper/60 px-4 py-3 text-left text-sm leading-relaxed text-ink/85 transition-colors hover:border-ink/40 hover:bg-paper"
+                      className="h-full w-full rounded-panel border border-paper/15 bg-paper/[0.04] px-4 py-3 text-left text-sm leading-relaxed text-paper/85 transition-colors hover:border-signal/60 hover:bg-paper/[0.08] hover:text-paper"
                     >
                       {example}
                     </button>
@@ -320,15 +284,118 @@ export default function HomePage() {
   );
 }
 
-function PlanningProgress({ seconds }: { seconds: number }) {
+function PlanningProgress({ seconds, onDark = true }: { seconds: number; onDark?: boolean }) {
   return (
     <div className="min-w-0 flex-1" role="status" aria-live="polite">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-chart sm:max-w-xs">
-        <div className="h-full w-2/5 animate-route-progress rounded-full bg-signal-deep" />
+      <div className={cn("h-1 w-full overflow-hidden rounded-full sm:max-w-xs", onDark ? "bg-paper/15" : "bg-chart")}>
+        <div className="h-full w-2/5 animate-route-progress rounded-full bg-signal" />
       </div>
-      <p className="mt-2 text-sm text-muted">
+      <p className={cn("mt-2 text-sm", onDark ? "text-paper/75" : "text-muted")}>
         {progressMessage(seconds)} <span className="tabular-nums">({seconds}s)</span>
       </p>
     </div>
+  );
+}
+
+/** Faint dotted routes behind the hero, echoing the wordmark. Decorative only. */
+function RouteBackdrop() {
+  return (
+    <svg aria-hidden className="pointer-events-none absolute inset-0 -z-10 h-full w-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 700">
+      <g fill="none" stroke="#FFFFFF" strokeOpacity="0.09" strokeWidth="2" strokeDasharray="2 10" strokeLinecap="round">
+        <path d="M-40 560 C 220 420, 360 640, 600 470 S 980 300, 1260 380" />
+        <path d="M-40 160 C 180 260, 420 60, 640 150 S 1000 260, 1260 90" />
+      </g>
+      <circle cx="1060" cy="333" r="6" fill="#FFC533" fillOpacity="0.55" />
+      <circle cx="150" cy="214" r="4" fill="#FFFFFF" fillOpacity="0.25" />
+    </svg>
+  );
+}
+
+function StructuredForm({
+  form,
+  setForm,
+  busy,
+  today,
+  onSubmit,
+  elapsed,
+}: {
+  form: FormState;
+  setForm: Dispatch<SetStateAction<FormState>>;
+  busy: boolean;
+  today: string;
+  onSubmit: (event: FormEvent) => void;
+  elapsed: number;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-[22px] border border-line bg-paper p-5 text-ink shadow-[0_12px_40px_-12px_rgba(20,33,61,0.25)] sm:grid-cols-2 sm:p-6">
+      <label className="block">
+        <span className="field-label">Leaving from</span>
+        <input className="field" required minLength={2} maxLength={120} value={form.from} disabled={busy}
+          onChange={(e) => setForm({ ...form, from: e.target.value })} placeholder="Kochi" autoComplete="address-level2" />
+      </label>
+      <label className="block">
+        <span className="field-label">Going to</span>
+        <input className="field" required minLength={2} maxLength={120} value={form.to} disabled={busy}
+          onChange={(e) => setForm({ ...form, to: e.target.value })} placeholder="Kyoto" />
+      </label>
+      <label className="block">
+        <span className="field-label">Departure</span>
+        <input className="field" type="date" required min={today} value={form.start} disabled={busy}
+          onChange={(e) => setForm({ ...form, start: e.target.value, end: form.end && form.end < e.target.value ? e.target.value : form.end })} />
+      </label>
+      <label className="block">
+        <span className="field-label">Return</span>
+        <input className="field" type="date" required min={form.start || today} value={form.end} disabled={busy}
+          onChange={(e) => setForm({ ...form, end: e.target.value })} />
+      </label>
+      <label className="block">
+        <span className="field-label">Travelers</span>
+        <select className="field" value={form.travelers} disabled={busy}
+          onChange={(e) => setForm({ ...form, travelers: Number(e.target.value) })}>
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>{n === 1 ? "Just me" : `${n} people`}</option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="field-label">Budget</span>
+        <select className="field" value={form.budget} disabled={busy}
+          onChange={(e) => setForm({ ...form, budget: e.target.value })}>
+          <option value="budget">Budget</option>
+          <option value="moderate">Moderate</option>
+          <option value="premium">Premium</option>
+          <option value="luxury">Luxury</option>
+        </select>
+      </label>
+      <fieldset className="sm:col-span-2">
+        <legend className="field-label">Interests</legend>
+        <div className="flex flex-wrap gap-2">
+          {INTERESTS.map((interest) => {
+            const on = form.interests.includes(interest);
+            return (
+              <ComposerChip
+                key={interest}
+                pressed={on}
+                disabled={busy}
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    interests: on ? form.interests.filter((i) => i !== interest) : [...form.interests, interest].slice(0, 10),
+                  })
+                }
+              >
+                {interest}
+              </ComposerChip>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="flex flex-col gap-3 border-t border-line-soft pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+        {busy ? <PlanningProgress seconds={elapsed} onDark={false} /> : <span className="text-sm text-muted">All fields are required.</span>}
+        <Button type="submit" size="lg" loading={busy}>
+          {busy ? "Planning" : "Plan my trip"}
+        </Button>
+      </div>
+    </form>
   );
 }

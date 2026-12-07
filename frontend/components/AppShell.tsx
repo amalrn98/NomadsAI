@@ -23,14 +23,18 @@ export function AppShell({
   children,
   footer = true,
   fullHeight = false,
+  tone = "light",
 }: {
   children: ReactNode;
   footer?: boolean;
+  /** "dark" blends the header into a dark first section (home, results). */
+  tone?: "light" | "dark";
   /** Fill the viewport (chat). Removes page padding so the child can manage scrolling. */
   fullHeight?: boolean;
 }) {
   const pathname = usePathname() || "/";
   const { session, ready } = useSession();
+  const dark = tone === "dark";
 
   return (
     <div className={cn("flex flex-col", fullHeight ? "h-dvh" : "min-h-dvh pb-24 md:pb-0")}>
@@ -41,10 +45,15 @@ export function AppShell({
         Skip to content
       </a>
 
-      <header className="no-print sticky top-0 z-40 border-b border-line-soft bg-chart/90 backdrop-blur-md">
+      <header
+        className={cn(
+          "no-print sticky top-0 z-40 border-b backdrop-blur-md",
+          dark ? "border-paper/10 bg-ink/90 text-paper" : "border-line-soft bg-chart/90",
+        )}
+      >
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" aria-label="NomadsAI home" className="rounded-lg">
-            <Wordmark />
+            <Wordmark inverted={dark} />
           </Link>
 
           <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
@@ -57,7 +66,13 @@ export function AppShell({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-full px-4 py-2 text-[0.95rem] font-semibold transition-colors",
-                    active ? "bg-ink text-paper" : "text-ink/75 hover:bg-ink/5 hover:text-ink",
+                    dark
+                      ? active
+                        ? "bg-paper text-ink"
+                        : "text-paper/75 hover:bg-paper/10 hover:text-paper"
+                      : active
+                        ? "bg-ink text-paper"
+                        : "text-ink/75 hover:bg-ink/5 hover:text-ink",
                   )}
                 >
                   {label}
@@ -71,7 +86,10 @@ export function AppShell({
               <Link
                 href="/account"
                 aria-current={isAccountPath(pathname) ? "page" : undefined}
-                className="hidden items-center gap-2 rounded-full border border-ink/20 bg-paper px-3 py-1.5 text-sm font-semibold hover:border-ink md:inline-flex"
+                className={cn(
+                  "hidden items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold md:inline-flex",
+                  dark ? "border-paper/25 text-paper hover:border-paper" : "border-ink/20 bg-paper hover:border-ink",
+                )}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-signal text-xs font-bold uppercase">
                   {(session.user.email || "?").charAt(0)}
@@ -79,7 +97,7 @@ export function AppShell({
                 Account
               </Link>
             ) : (
-              <ButtonLink href="/auth" variant="dark" size="sm" className={cn(!ready && "invisible")}>
+              <ButtonLink href="/auth" variant={dark ? "primary" : "dark"} size="sm" className={cn(!ready && "invisible")}>
                 Sign in
               </ButtonLink>
             )}

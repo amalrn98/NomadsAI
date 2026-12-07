@@ -35,7 +35,7 @@ Maintain NomadsAI, an AI-assisted travel planning application. Prefer small, rev
 - AI: Google Gemini, called server-side. The API key must never reach the browser.
 - Rate limiting: SlowAPI uses Redis when RATE_LIMIT_STORAGE_URI or REDIS_URL is configured. In production the app fails closed at startup without Redis unless ALLOW_IN_MEMORY_RATE_LIMIT=true. Outside production it falls back to process-local memory://. Set TRUSTED_PROXY_HOPS only after verifying the real proxy chain. Issue #16 tracks remaining work (smoke-testing against real Upstash).
 - The app is AI-only: plans come from Gemini (POST /api/plan/brief for free text, POST /api/plan/ for structured input) and chat from /api/chat/stream. There are no static travel fixtures; do not reintroduce sample inventory. Gemini JSON calls use structured output plus thinkingLevel low; keep maxOutputTokens large enough for thinking tokens.
-- Frontend design system: tokens in frontend/tailwind.config.js (ink, chart, paper, signal), self-hosted Bricolage Grotesque and Public Sans, shared components in frontend/components/. Reuse them instead of adding a UI kit.
+- Frontend design system: tokens in frontend/tailwind.config.js (ink, chart, paper, signal), self-hosted Bricolage Grotesque and Public Sans, shared components in frontend/components/. Reuse them instead of adding a UI kit. The prompt box on Plan and Ask is components/Composer.tsx (adapted from the 21st.dev AI Prompt Input); animation uses the motion package (motion/react) and must respect reduced motion and print.
 - Render free instances may sleep and local filesystem state is ephemeral. Never store durable user data on Render filesystem.
 
 ## Hard constraints
